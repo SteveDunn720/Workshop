@@ -11,6 +11,7 @@ from Workshop.guide.core import create_guide_from_position
 from Workshop.name import get_side
 from Workshop.transform.quat import twist_extract_quat
 from Workshop.maya_api.node import QuatToEulerNode
+from maya.api.OpenMaya import MPoint, MMatrix, MVector
 
 
 @dataclass
@@ -31,17 +32,64 @@ class TwistData:
 # Helpers
 # ----------------------------------------------------------------------
 
+def _get_twist_axis_sign(
+    source: str,
+    target: str,
+    primary_axis: str,
+) -> float:
+    """
+    Determine whether the target's axial rotation
+    matches the source's axial rotation direction.
+
+    Evaluate at build time in the rest pose.
+    """
+
+    primary_axis = _validate_axis(primary_axis)
+
+    axis = {
+        "X": MVector(1, 0, 0),
+        "Y": MVector(0, 1, 0),
+        "Z": MVector(0, 0, 1),
+    }[primary_axis]
+
+    source_matrix = MMatrix(
+        cmds.getAttr(f"{source}.worldMatrix[0]")
+    )
+
+    target_matrix = MMatrix(
+        cmds.getAttr(f"{target}.worldMatrix[0]")
+    )
+
+    relative_matrix = (
+        source_matrix * target_matrix.inverse()
+    )
+
+    source_axis = axis * relative_matrix
+    source_axis.normalize()
+
+    # Rotation axes are axial vectors. Reflected spaces
+    # require an additional handedness correction.
+    handedness = (
+        -1.0 if relative_matrix.det3x3() < 0 else 1.0
+    )
+
+    alignment = (source_axis * axis) * handedness
+
+    if abs(alignment) < 0.99:
+        cmds.warning(
+            f"{source} and {target} have misaligned "
+            f"twist axes: {alignment:.3f}"
+        )
+
+    return -1.0 if alignment < 0 else 1.0
+
 def _extract_segment_twist(
     start_driver: str,
     end_driver: str,
     primary_axis: str,
 ) -> str:
-    """
-    Extract the end driver's axial twist relative to the start driver.
 
-    Returns:
-        Maya attribute containing the signed twist angle.
-    """
+    primary_axis = _validate_axis(primary_axis)
 
     descriptor = start_driver.removesuffix("_jnt")
 
@@ -55,8 +103,157 @@ def _extract_segment_twist(
         name=f"{descriptor}_segment_twist_euler"
     )
 
+    euler.input_quat.connect_from(twist_quat)
+
+    # Keep the primary twist axis first in the Euler order.
+    rotate_order = {
+        "X": 0,  # XYZ
+        "Y": 1,  # YZX
+        "Z": 2,  # ZXY
+    }[primary_axis]
+
+    cmds.setAttr(
+        f"{euler.name}.inputRotateOrder",
+        rotate_order,
+    )
+
+    return f"{euler.name}.outputRotate{primary_axis}"
+
+def _extract_root_twist(
+    start_driver: str,
+    primary_axis: str,
+) -> str:
+    """
+    Extract axial root twist relative to the driver's
+    parent and build-time rest orientation.
+
+    Parent movement is removed before twist extraction.
+    """
+
+    primary_axis = _validate_axis(primary_axis)
+
+    descriptor = start_driver.removesuffix("_jnt")
+
+    parents = cmds.listRelatives(
+        start_driver,
+        parent=True,
+        fullPath=True,
+    ) or []
+
+    # --------------------------------------------------
+    # Current root matrix in its parent's space
+    # --------------------------------------------------
+
+    local = cmds.createNode(
+        "multMatrix",
+        name=f"{descriptor}_root_twist_local_MM",
+    )
+
+    cmds.connectAttr(
+        f"{start_driver}.worldMatrix[0]",
+        f"{local}.matrixIn[0]",
+        force=True,
+    )
+
+    if parents:
+        cmds.connectAttr(
+            f"{parents[0]}.worldInverseMatrix[0]",
+            f"{local}.matrixIn[1]",
+            force=True,
+        )
+
+    # --------------------------------------------------
+    # Capture the rest matrix
+    # --------------------------------------------------
+
+    rest_matrix = MMatrix(
+        cmds.getAttr(f"{local}.matrixSum")
+    )
+
+    rest_inverse = rest_matrix.inverse()
+
+    # --------------------------------------------------
+    # Remove the rest orientation
+    # --------------------------------------------------
+
+    delta = cmds.createNode(
+        "multMatrix",
+        name=f"{descriptor}_root_twist_delta_MM",
+    )
+
+    cmds.connectAttr(
+        f"{local}.matrixSum",
+        f"{delta}.matrixIn[0]",
+        force=True,
+    )
+
+    cmds.setAttr(
+        f"{delta}.matrixIn[1]",
+        *list(rest_inverse),
+        type="matrix",
+    )
+
+    # --------------------------------------------------
+    # Extract quaternion rotation
+    # --------------------------------------------------
+
+    decompose = cmds.createNode(
+        "decomposeMatrix",
+        name=f"{descriptor}_root_twist_DCM",
+    )
+
+    cmds.connectAttr(
+        f"{delta}.matrixSum",
+        f"{decompose}.inputMatrix",
+        force=True,
+    )
+
+    # --------------------------------------------------
+    # Isolate the axial quaternion
+    #
+    # Preserve only the primary component and W.
+    # This removes the swing contribution.
+    # --------------------------------------------------
+
+    normalize = cmds.createNode(
+        "quatNormalize",
+        name=f"{descriptor}_root_twist_QN",
+    )
+
+    for axis in "XYZ":
+        if axis == primary_axis:
+            cmds.connectAttr(
+                f"{decompose}.outputQuat{axis}",
+                f"{normalize}.inputQuat{axis}",
+                force=True,
+            )
+        else:
+            cmds.setAttr(
+                f"{normalize}.inputQuat{axis}",
+                0.0,
+            )
+
+    cmds.connectAttr(
+        f"{decompose}.outputQuatW",
+        f"{normalize}.inputQuatW",
+        force=True,
+    )
+
+    # --------------------------------------------------
+    # Convert isolated twist to a signed angle
+    # --------------------------------------------------
+
+    euler = QuatToEulerNode.create(
+        name=f"{descriptor}_root_twist_QTE"
+    )
+
     euler.input_quat.connect_from(
-        twist_quat
+        f"{normalize}.outputQuat"
+    )
+
+    cmds.setAttr(
+        f"{euler.name}.inputRotateOrder",
+        {"X": 0, "Y": 1, "Z": 2}[primary_axis],
     )
 
     return f"{euler.name}.outputRotate{primary_axis}"
@@ -543,6 +740,9 @@ def _drive_twist_rotation(
     root_twist_source: str | None = None,
     root_rest_twist: float = 0.0,
     distribution_weight: float = 1.0,
+    segment_sign: float = 1.0,
+    root_sign: float = 1.0,
+    control_sign: float = 1.0,
 ):
     """Drive the existing automatic/control twist, optionally redistributing
     the axial rotation inherited from the start deformation joint.
@@ -561,7 +761,10 @@ def _drive_twist_rotation(
         "multDoubleLinear", name=f"{twist_joint}_twist_mult",
     )
     cmds.connectAttr(twist_source, f"{twist_mult}.input1", force=True)
-    cmds.setAttr(f"{twist_mult}.input2", weight)
+    cmds.setAttr(
+        f"{twist_mult}.input2",
+        weight * segment_sign,
+    )
     result = f"{twist_mult}.output"
 
     control_transform = _get_control_transform(control)
@@ -574,7 +777,10 @@ def _drive_twist_rotation(
             f"{control_transform}.rotate{primary_axis}",
             f"{control_mult}.input1", force=True,
         )
-        cmds.setAttr(f"{control_mult}.input2", control_weight)
+        cmds.setAttr(
+            f"{control_mult}.input2",
+            control_weight * control_sign,
+        )
 
         twist_add = cmds.createNode(
             "addDoubleLinear", name=f"{twist_joint}_twist_add",
@@ -613,7 +819,8 @@ def _drive_twist_rotation(
             f"{root_delta}.output1D", f"{root_cancel}.input1X", force=True,
         )
         cmds.setAttr(
-            f"{root_cancel}.input2X", -(1.0 - distribution_weight),
+            f"{root_cancel}.input2X",
+            -(1.0 - distribution_weight) * root_sign,
         )
 
         distribution_mult = cmds.createNode(
@@ -1496,10 +1703,15 @@ def drive_twist_joints(
         primary_axis=primary_axis,
     )
 
-    # Switch twists are children of start_driver. Their inherited
-    # twist comes from the switch skeleton, NOT the constrained bind chain.
-    root_twist_source = f"{start_driver}.rotate{primary_axis}"
-    root_rest_twist = cmds.getAttr(root_twist_source)
+    root_twist_source = _extract_root_twist(
+        start_driver=start_driver,
+        primary_axis=primary_axis,
+    )
+
+    # The new extractor already removes the rest orientation.
+    root_rest_twist = 0.0
+
+    control_transform = _get_control_transform(control)
 
     for i, (twist_joint, switch_twist) in enumerate(
         zip(twist_joints, switch_twist_joints, strict=True)
@@ -1511,6 +1723,30 @@ def drive_twist_joints(
             start_at_root=start_at_root,
             root_offset=root_offset,
         )
+
+        # -----------------------------------------------------
+        # Determine rotation direction
+        # -----------------------------------------------------
+
+        root_sign = _get_twist_axis_sign(
+            source=start_driver,
+            target=switch_twist,
+            primary_axis=primary_axis,
+        )
+
+        # Correct mirrored end-driver twist.
+        side = get_side(start_driver)
+
+        segment_sign = -root_sign if side == "R" else root_sign
+
+        control_sign = 1.0
+
+        if control_transform:
+            control_sign = _get_twist_axis_sign(
+                source=control_transform,
+                target=switch_twist,
+                primary_axis=primary_axis,
+            )
 
         # -----------------------------------------------------
         # Rotation
@@ -1525,11 +1761,13 @@ def drive_twist_joints(
             twist_source=twist_source,
             root_twist_source=root_twist_source,
             root_rest_twist=root_rest_twist,
-            # The actual first and last twist joints are the endpoints
-            # of the distribution, rather than the bind joints.
-            distribution_weight=(i / (count - 1)) if count > 1 else 0.0,
+            distribution_weight=(
+                i / (count - 1) if count > 1 else 0.0
+            ),
+            segment_sign=segment_sign,
+            root_sign=root_sign,
+            control_sign=control_sign,
         )
-
         # -----------------------------------------------------
         # Translation
         # -----------------------------------------------------
