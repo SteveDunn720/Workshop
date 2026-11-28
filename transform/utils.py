@@ -528,6 +528,15 @@ def get_flat_y_aim_rotation(source: str, target: str) -> float:
     # Convert to degrees
     return math.degrees(angle)
 
+def get_transform(node: str) -> str:
+    """Return the transform associated with a DAG node."""
+    if cmds.objectType(node, isAType="transform"):
+        return node
+
+    transform = cmds.listRelatives(node, parent=True, type="transform")
+    if not transform:
+        raise RuntimeError(f"{node} has no parent transform")
+    return transform[0]
 
 def rotation_blend(name:str, tfrom01:str, tform02:str, attr:bool=False, weight:float=.5,):
     etq = EulerToQuatNode.create(name=f'{name}_etq')
