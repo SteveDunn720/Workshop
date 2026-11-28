@@ -16,6 +16,7 @@ from Workshop.canon_autorigger.module_schema import (
     ModuleRelationship,
     ModuleSetting,
 )
+from Workshop.skin.split.tag import tag_for_weight_split
 
 from .module_shared import module_prep, module_space
 
@@ -154,7 +155,7 @@ class MatrixSpline:
         rig_size: float = 1.0,
         guides: list[GuideInfo] | None = None,
         joint_parent: str = "skel",
-        control_space: list[str] | None = None,
+        control_space: list[str | list[str]] | None = None,
         driver_count: int = 3,
         divisions: int = 7,
         degree: int = 2,
@@ -288,10 +289,27 @@ class MatrixSpline:
             self.controls.append(control)
 
         # Apply module spaces to the root control.
-        module_space(
-            control=self.controls[0],
-            space_list=self.control_space,
-        )
+        # -----------------------------------------
+        # CONTROL SPACES
+        # -----------------------------------------
+
+        if self.control_space:
+            for index, control in enumerate(self.controls):
+
+                space_index = min(
+                    index,
+                    len(self.control_space) - 1,
+                )
+
+                spaces = self.control_space[space_index]
+
+                if isinstance(spaces, str):
+                    spaces = [spaces]
+
+                module_space(
+                    control=control,
+                    space_list=spaces,
+                )
 
         # -----------------------------------------
         # PINNED TRANSFORMS + BIND JOINTS
@@ -335,7 +353,7 @@ class MatrixSpline:
         # -----------------------------------------
 
         self.spline = matrix_spline_from_transforms(
-            name=f"{self.part}_{self.side}",
+            name=f"{self.part}_{self.side}_spline",
             pinned_transforms=self.pinned_transforms,
             cv_transforms=[
                 control.ctrl
@@ -370,6 +388,12 @@ class MatrixSpline:
                     constraint_type="parent",
                     parent=self.guts,
                 )
+
+
+        tag_for_weight_split(
+            influence= self.joints[0],  # <-- your SOURCE joint (must already exist)
+            split_influences=self.joints,  # <-- the ones you just created
+        )
 
         return MatrixSplineInfo(
             controls=self.controls,

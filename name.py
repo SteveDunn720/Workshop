@@ -120,3 +120,39 @@ def format_item_count(count: int, singular: str, plural: str | None = None) -> s
         plural = f"{singular}s"
 
     return f"{count} {singular if count == 1 else plural}"
+
+import maya.cmds as cmds
+
+
+def get_unique_name(
+    name: str,
+    padding: int = 2,
+) -> str:
+    """
+    Generate a unique node name within the Maya scene.
+
+    Args:
+        name: Desired node name.
+        padding: Number of digits for the numeric suffix.
+
+    Returns:
+        Available node name.
+
+    Example:
+        temp_loc
+        temp_loc_01
+        temp_loc_02
+    """
+
+    if not cmds.objExists(name):
+        return name
+
+    index = 1
+
+    while True:
+        candidate = f"{name}_{index:0{padding}d}"
+
+        if not cmds.objExists(candidate):
+            return candidate
+
+        index += 1
