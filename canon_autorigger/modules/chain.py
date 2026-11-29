@@ -8,6 +8,7 @@ from Workshop.control import create_control
 from Workshop.joint import create_joint
 from Workshop.canon_autorigger.module_schema import ModuleGuideArray, ModuleRelationship, ModuleSetting
 from Workshop.guide.core import read_guide
+from Workshop.skin.split.tag import tag_for_weight_split
 
 from .module_shared import module_prep, module_space
 
@@ -63,6 +64,12 @@ class Chain:
             setting_type="bool",
             default=True,
         ),
+
+        ModuleSetting(
+            name="split_weights",
+            setting_type="bool",
+            default=False,
+        ),
         ModuleSetting(name="driver_name", setting_type="string", default="curl"),
         ModuleSetting(name="main_control_size_scale", setting_type="float", default=1 / 32),
         ModuleSetting(name="roll_control_size_scale", setting_type="float", default=1 / 64),
@@ -104,6 +111,7 @@ class Chain:
         roll_control_size_scale: float = 1 / 64,
         roll_control_offset_scale: float = -1 / 16,
         control_direction: str = "y",
+        split_weights:bool = False,
 
     ):
         self.part: str = part
@@ -138,6 +146,7 @@ class Chain:
         self.roll_control_size_scale = roll_control_size_scale
         self.roll_control_offset_scale = roll_control_offset_scale
         self.control_direction = control_direction
+        self.split_weights = split_weights
 
     @classmethod
     def preview(
@@ -264,6 +273,8 @@ class Chain:
             ctrl_par = ctrl.ctrl
 
         module_space(control=self.chain_ctrls[0], space_list=self.control_space)
+        if self.split_weights:
+            tag_for_weight_split(influence=self.chain_joints[0], split_influences=self.chain_joints)
 
         chain_info = module_info(control=self.chain_ctrls, joint=self.chain_joints)
         return chain_info

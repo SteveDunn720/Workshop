@@ -294,7 +294,7 @@ def build(rig_name:str, config:rig_config):
     head = modules.Head(rig_size=canon.scene_size, parent=canon.rig, joint_parent=neckinfo.joint[-1], guides=guides.head, control_space=[neckinfo.control[-1].ctrl])
     headinfo = head.build()
 
-    tail = modules.Chain(part='tail', rig_size=canon.scene_size, joint_parent=hipinfo.hip_joint, parent=canon.rig, side='M', guides=guides.tail, control_space=[hipinfo.hip_control])
+    tail = modules.Chain(part='tail', rig_size=canon.scene_size, joint_parent=hipinfo.hip_joint, parent=canon.rig, side='M', guides=guides.tail, control_space=[hipinfo.hip_control], split_weights=True)
     tail.build()
      
 
@@ -400,7 +400,7 @@ def build(rig_name:str, config:rig_config):
         mouth_info = creature_mouth.build()
 
         for side in ["L", "R", "M"]:
-            ear = modules.Chain(part='ear', rig_size=canon.scene_size, joint_parent=faceinfo.skull_joint, parent=canon.rig, side=side, guides=guides.ears[side], control_space=[faceinfo.muppet_control])
+            ear = modules.Chain(part='ear', rig_size=canon.scene_size, joint_parent=faceinfo.skull_joint, parent=canon.rig, side=side, guides=guides.ears[side], control_space=[faceinfo.muppet_control], split_weights=True)
             ear.build()
 
         #mouth = modules.Mouth(rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=guides.mouth, jaw=jawinfo.jaw,  control_space=[faceinfo.lower_control], muppet=faceinfo.muppet_control, )
