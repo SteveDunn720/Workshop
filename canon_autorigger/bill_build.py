@@ -50,6 +50,11 @@ class cannon_guide_config:
 
     eye:dict[str,dict[str,GuideInfo]]
 
+    ears:dict[str,list[GuideInfo]]
+    nose:dict[str,GuideInfo]
+
+    tail:list[GuideInfo]
+
     primary_geo:str
 
 
@@ -100,7 +105,18 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
     chest_correctives = {}
     toes = {}
     metatarsals = {}
-    
+    ears = {}
+    nose = {}
+    tail = []
+
+    temp_ear_list = []
+    for i in ['00', '01', '02', '03', '04']:
+        temp_ear_list.append(read_guide(f'ear_{i}_M_guide'))
+    ears['M'] = temp_ear_list
+    temp_ear_list = []
+
+    for i in ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09']:   #replace with curve/ tail module later
+        tail.append(read_guide(f'tail_{i}_M_guide'))
 
     for side in ['L', "R"]: #'R'
         leg[side] = [read_guide(f'upperleg_{side}_guide'), read_guide(f'knee_{side}_guide'), read_guide(f'huck_{side}_guide'), read_guide(f'foot_{side}_guide')]
@@ -161,7 +177,13 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
                     "iris_diam": read_guide(f"iris_{side}_lower_guide"),
                     "pupil_diam": read_guide(f"pupil_{side}_lower_guide"),
                 }
-        
+
+        for i in ['00', '01', '02', '03', '04']:
+            temp_ear_list.append(read_guide(f'ear_{i}_{side}_guide'))
+        ears[side] = temp_ear_list
+        temp_ear_list = []
+
+        nose[side] = read_guide(f'nose_{side}_guide')
         
         """hip_correctives[side] = [read_guide(f'psoasup_{side}_guide'), read_guide(f'psoasdown_{side}_guide'), read_guide(f'glutelow_{side}_guide'), read_guide(f'glutemid_{side}_guide'), read_guide(f'gluteup_{side}_guide'), read_guide(f'trochanter_{side}_guide')]
         knee_correctives[side] = [read_guide(f'kneecap_{side}_guide'), read_guide(f'hamstring_{side}_guide'), read_guide(f'calf_{side}_guide'),]
@@ -217,6 +239,9 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
         brow=brow,
         cheek=None,#cheek,
         eye=eye,
+        ears=ears,
+        nose=nose,
+        tail=tail,
 
         primary_geo=primary_mesh,
     )
@@ -268,6 +293,9 @@ def build(rig_name:str, config:rig_config):
 
     head = modules.Head(rig_size=canon.scene_size, parent=canon.rig, joint_parent=neckinfo.joint[-1], guides=guides.head, control_space=[neckinfo.control[-1].ctrl])
     headinfo = head.build()
+
+    tail = modules.Chain(part='tail', rig_size=canon.scene_size, joint_parent=hipinfo.hip_joint, parent=canon.rig, side='M', guides=guides.tail, control_space=[hipinfo.hip_control])
+    tail.build()
      
 
 
@@ -365,11 +393,15 @@ def build(rig_name:str, config:rig_config):
             joint_parent=faceinfo.lower_joint,
             parent=canon.rig,
             control_space=[faceinfo.lower_control],
-            divisions=15,
-            mid_macro_count=3,
+            divisions=30,
+            mid_macro_count=4,
         )
 
         mouth_info = creature_mouth.build()
+
+        for side in ["L", "R", "M"]:
+            ear = modules.Chain(part='ear', rig_size=canon.scene_size, joint_parent=faceinfo.skull_joint, parent=canon.rig, side=side, guides=guides.ears[side], control_space=[faceinfo.muppet_control])
+            ear.build()
 
         #mouth = modules.Mouth(rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=guides.mouth, jaw=jawinfo.jaw,  control_space=[faceinfo.lower_control], muppet=faceinfo.muppet_control, )
         #mouthinfo = mouth.build()
@@ -396,6 +428,8 @@ def build(rig_name:str, config:rig_config):
 
             eye = modules.Eye(rig_size=canon.scene_size, part="eye_lower", side=side, parent=canon.rig, joint_parent=jawinfo.joint[0], guides=guides.eye[f'{side}_lower'], muppet=faceinfo.muppet_control, jaw=jawinfo.jaw, control_parent=canon.rig, control_space=[jawinfo.jaw.ctrl], look_parent=look.main_ctrl.ctrl)
             eye.build()
+
+            nose = modules.Arbit(rig_size=canon.scene_size, part="nose", side=side, parent=canon.rig, joint_parent=faceinfo.mid_joint, guides=[guides.nose[side]], control_parent=faceinfo.muppet_control.ctrl)
 
 
 
