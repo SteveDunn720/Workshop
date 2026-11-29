@@ -246,6 +246,61 @@ class Quadruped_Leg:
         self.ik_bone_offset = ik_bone_offset
 
 
+    def debug_ik_chain(self, label: str):
+        import math
+
+        cmds.refresh(force=True)
+
+        print(f"\n{'=' * 60}")
+        print(f"{self.part}_{self.side}: {label}")
+        print(f"{'=' * 60}")
+
+        for i, joint in enumerate(self.ik_joints):
+            guide = self.guides[i].name
+
+            joint_pos = cmds.xform(
+                joint,
+                query=True,
+                worldSpace=True,
+                translation=True,
+            )
+
+            guide_pos = cmds.xform(
+                guide,
+                query=True,
+                worldSpace=True,
+                translation=True,
+            )
+
+            error = math.dist(joint_pos, guide_pos)
+
+            translate = cmds.getAttr(
+                f"{joint}.translate"
+            )[0]
+
+            rotate = cmds.getAttr(
+                f"{joint}.rotate"
+            )[0]
+
+            orient = cmds.getAttr(
+                f"{joint}.jointOrient"
+            )[0]
+
+            print(f"\n[{i}] {joint}")
+            print(f"  Position error: {error:.6f}")
+            print(f"  Translate: {translate}")
+            print(f"  Rotate: {rotate}")
+            print(f"  Joint orient: {orient}")
+
+            if i > 0:
+                off_axis = math.hypot(
+                    translate[0],
+                    translate[2],
+                )
+
+                print(f"  Off-axis distance: {off_axis:.6f}")
+
+
     def build(self):
 
         #module prep
@@ -331,9 +386,46 @@ class Quadruped_Leg:
             self.ik_joints.append(ik_jnt)
             jnt_par = ik_jnt
 
-        self.ik_handle = create_IK_rotate_plane(name=f'{self.part}_{self.side}', start_joint=self.ik_joints[0], mid_joint=self.ik_joints[1], end_joint=self.ik_joints[2], auto_pv=True, pole_vector_guide='', mirror_pv=True if self.side == 'R' else False)
-        self.ik_handle_b = create_IK_rotate_plane(name=f'{self.part}_{self.side}_b', start_joint=self.ik_joints[1], mid_joint=self.ik_joints[2], end_joint=self.ik_joints[3], auto_pv=True, pole_vector_guide='', mirror_pv=True if self.side == 'R' else False)
+        self.debug_ik_chain("01 - Before IK")
+
+        self.ik_handle = create_IK_rotate_plane(
+            name=f"{self.part}_{self.side}",
+            start_joint=self.ik_joints[0],
+            mid_joint=self.ik_joints[1],
+            end_joint=self.ik_joints[2],
+            auto_pv=True,
+            pole_vector_guide="",
+            mirror_pv=self.side == "R",
+        )
+
+        # Temporarily disable the first solver.
+        cmds.setAttr(
+            f"{self.ik_handle.handle}.ikBlend",
+            0,
+        )
+
+        self.ik_handle_b = create_IK_rotate_plane(
+            name=f"{self.part}_{self.side}_b",
+            start_joint=self.ik_joints[1],
+            mid_joint=self.ik_joints[2],
+            end_joint=self.ik_joints[3],
+            auto_pv=True,
+            pole_vector_guide="",
+            mirror_pv=self.side == "R",
+        )
+
+        self.debug_ik_chain("03 - IK B in isolation")
+
+        # Re-enable the first solver.
+        cmds.setAttr(
+            f"{self.ik_handle.handle}.ikBlend",
+            1,
+        )
+
+        self.debug_ik_chain("04 - Both IK solvers active")
         
+        self.debug_ik_chain("03")
+
         cmds.parent(self.ik_handle.handle, self.ik_handle.pole_vector, self.guts)
         cmds.parent(self.ik_handle_b.handle, self.ik_handle_b.pole_vector, self.guts)
         
@@ -457,6 +549,8 @@ class Quadruped_Leg:
         self.controls.append(self.ik_mid_ctrl)
         self.ik_controls.append(self.ik_mid_ctrl)
 
+        self.debug_ik_chain("04 - After IK controls")
+
 
         ##################################################################################3
 
@@ -469,18 +563,42 @@ class Quadruped_Leg:
         if self.ik_length:
             self.ik_len_joints = []
             jnt_par = self.guts
-            for i,jnt in enumerate(self.guides):
-                if i == 1:
-                    pass
-                else:
-                    jnt_name = jnt.descriptor
-                    ik_jnt = create_joint(name=f'IK_len_{jnt_name}', transform=jnt.name, parent=jnt_par, connect=False, bind_set= False, ue_set=False,)
-                    self.ik_len_joints.append(ik_jnt)
-                    jnt_par = ik_jnt
-            self.ik_len_chain = create_IK_single_chain(name=f'{self.part}_len_{self.side}', start_joint=self.ik_len_joints[0], end_joint=self.ik_len_joints[1],)
-            cmds.parent(self.ik_len_chain.handle, self.guts)
-            cmds.pointConstraint(self.ik_joints[0], self.ik_len_joints[0])
-            ik_len = [self.ik_len_chain, self.ik_len_joints[0], self.ik_len_joints[1]]
+
+            for jnt in (self.guides[0], self.guides[-1]):
+                ik_jnt = create_joint(
+                    name=f"IK_len_{jnt.descriptor}",
+                    transform=jnt.name,
+                    parent=jnt_par,
+                    connect=False,
+                    bind_set=False,
+                    ue_set=False,
+                )
+
+                self.ik_len_joints.append(ik_jnt)
+                jnt_par = ik_jnt
+
+            self.ik_len_chain = create_IK_single_chain(
+                name=f"{self.part}_len_{self.side}",
+                start_joint=self.ik_len_joints[0],
+                end_joint=self.ik_len_joints[-1],
+            )
+
+            cmds.parent(
+                self.ik_len_chain.handle,
+                self.guts,
+            )
+
+            cmds.pointConstraint(
+                self.ik_joints[0],
+                self.ik_len_joints[0],
+            )
+
+            ik_len = [
+                self.ik_len_chain,
+                self.ik_len_joints[0],
+                self.ik_len_joints[-1],
+            ]
+
         else:
             ik_len = []
 

@@ -25,32 +25,70 @@ class AutoPvData:
     twist_attr:str
 
 
-def create_IK_rotate_plane(name:str, start_joint:str, end_joint:str, mid_joint:str, pole_vector_guide:str, auto_pv:bool=False, mirror_pv:bool=False)->IK_data:
-    ik_handle, effector = cmds.ikHandle(                                                 #type:ignore
-            name=f'{name}_IK_handle',
-            startJoint=start_joint,
-            endEffector=end_joint,
-            solver="ikRPsolver"
-        )
+def create_IK_rotate_plane(
+    name: str,
+    start_joint: str,
+    end_joint: str,
+    mid_joint: str,
+    pole_vector_guide: str,
+    auto_pv: bool = False,
+    mirror_pv: bool = False,
+) -> IK_data:
+
+    # --------------------------------------------------
+    # Generate the PV BEFORE creating the IK solver.
+    # --------------------------------------------------
 
     if auto_pv:
-        pv = generate_autoPV([start_joint, mid_joint, end_joint], f'{name}_PV', mirror=mirror_pv)
+        pv = generate_autoPV(
+            [start_joint, mid_joint, end_joint],
+            f"{name}_PV",
+            mirror=mirror_pv,
+        )
     else:
         pv = pole_vector_guide
 
-    pv_loc = cmds.spaceLocator(name=f'{name}_pv_loc')[0]
-    match_location(pv_loc, pv) #type:ignore
+    pv_loc = cmds.spaceLocator(
+        name=f"{name}_pv_loc"
+    )[0]
+
+    match_location(pv_loc, pv)
+
     if mirror_pv:
-        cmds.setAttr(f'{pv_loc}.scaleX', -1)
+        cmds.setAttr(f"{pv_loc}.scaleX", -1)
 
     if auto_pv:
         cmds.delete(pv)
-    
-    cmds.poleVectorConstraint(pv_loc, ik_handle)#type:ignore                                              
-    
-    handle = IK_data(start_joint=start_joint, end_joint=end_joint, handle=ik_handle, effector=effector, spline_curve='', type='rotate_plane', pole_vector=pv_loc)       
-    
-    return handle                                                   
+
+    # --------------------------------------------------
+    # Create the IK solver.
+    # --------------------------------------------------
+
+    ik_handle, effector = cmds.ikHandle(
+        name=f"{name}_IK_handle",
+        startJoint=start_joint,
+        endEffector=end_joint,
+        solver="ikRPsolver",
+    )
+
+    # --------------------------------------------------
+    # Restore the intended bending plane.
+    # --------------------------------------------------
+
+    cmds.poleVectorConstraint(
+        pv_loc,
+        ik_handle,
+    )
+
+    return IK_data(
+        start_joint=start_joint,
+        end_joint=end_joint,
+        handle=ik_handle,
+        effector=effector,
+        spline_curve="",
+        type="rotate_plane",
+        pole_vector=pv_loc,
+    )               
 
     
 
