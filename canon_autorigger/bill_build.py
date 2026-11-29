@@ -357,6 +357,20 @@ def build(rig_name:str, config:rig_config):
         jaw = modules.Jaw(rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=guides.jaw, control_space=[faceinfo.lower_control], larynx_follow_space=headinfo.control.ctrl, mid_face=faceinfo.submid_control)
         jawinfo = jaw.build()
 
+        creature_mouth = modules.CreatureMouth(
+            muppet=faceinfo.muppet_control,
+            guides=guides.mouth,
+            jaw=jawinfo.jaw,
+            rig_size=canon.scene_size,
+            joint_parent=faceinfo.lower_joint,
+            parent=canon.rig,
+            control_space=[faceinfo.lower_control],
+            divisions=15,
+            mid_macro_count=3,
+        )
+
+        mouth_info = creature_mouth.build()
+
         #mouth = modules.Mouth(rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=guides.mouth, jaw=jawinfo.jaw,  control_space=[faceinfo.lower_control], muppet=faceinfo.muppet_control, )
         #mouthinfo = mouth.build()
 
@@ -364,8 +378,8 @@ def build(rig_name:str, config:rig_config):
         #maxillaryinfo = arch.build()
         #arch = modules.Arch(part='mandibular', rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=[guides.teeth[2], guides.teeth[3]], control_space=[jawinfo.jaw], driver=jawinfo.jaw, divisions = 2)
         #mandibularinfo = arch.build()
-        tongue = modules.Tongue(rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=[guides.tongue], control_space=[jawinfo.jaw])
-        tongueinfo = tongue.build()
+        #tongue = modules.Tongue(rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=[guides.tongue], control_space=[jawinfo.jaw])
+        #tongueinfo = tongue.build()
 
         for side in ["L", "R"]:
             brow = modules.Brow(rig_size=canon.scene_size, side=side, parent=canon.rig, joint_parent=faceinfo.top_joint, guides=[guides.brow[0]], control_space=[faceinfo.top_control], )
@@ -380,7 +394,7 @@ def build(rig_name:str, config:rig_config):
             eye = modules.Eye(rig_size=canon.scene_size, part="eye", side=side, parent=canon.rig, joint_parent=faceinfo.upper_joint, guides=guides.eye[side], muppet=faceinfo.muppet_control, jaw=jawinfo.jaw, control_parent=canon.rig, control_space=[faceinfo.upper_control.ctrl], look_parent=look.main_ctrl.ctrl)
             eye.build()
 
-            eye = modules.Eye(rig_size=canon.scene_size, part="eye_lower", side=side, parent=canon.rig, joint_parent=faceinfo.upper_joint, guides=guides.eye[f'{side}_lower'], muppet=faceinfo.muppet_control, jaw=jawinfo.jaw, control_parent=canon.rig, control_space=[faceinfo.upper_control.ctrl], look_parent=look.main_ctrl.ctrl)
+            eye = modules.Eye(rig_size=canon.scene_size, part="eye_lower", side=side, parent=canon.rig, joint_parent=jawinfo.joint[0], guides=guides.eye[f'{side}_lower'], muppet=faceinfo.muppet_control, jaw=jawinfo.jaw, control_parent=canon.rig, control_space=[jawinfo.jaw.ctrl], look_parent=look.main_ctrl.ctrl)
             eye.build()
 
 

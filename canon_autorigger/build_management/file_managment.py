@@ -12,7 +12,7 @@ def export_guides(rig:str, rig_type:str):
 
 
     top_level_nodes = cmds.ls(assemblies=True, type="transform")
-    list_b = ["geo", "guides"]
+    list_b = ["geo", "guides", "work"]
     exclude = set(list_b)
     difference = [obj for obj in top_level_nodes  if obj not in exclude]
 
@@ -20,7 +20,9 @@ def export_guides(rig:str, rig_type:str):
     export_maya_file(filepath=Path(model_file), binary=True, nodes=['geo'] )
     export_maya_file(filepath=Path(guide_file), binary=True, nodes=['guides'] )
     if difference:
-        export_maya_file(filepath=Path(work_file), binary=True, nodes=difference)
+        print(f'{difference} will not be saved')
+    if cmds.objExists('work'):
+        export_maya_file(filepath=Path(work_file), binary=True, nodes=['work'] )
 
 def import_guides(rig: str, rig_type: str, work:bool = True):
     model_file, guide_file, work_file = _resolve_path(

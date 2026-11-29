@@ -31,6 +31,7 @@ from . import matrix_spline
 from . import eye
 from . import look
 from . import quadruped_leg
+from . import creature_mouth
 
 from .root import Root
 from .biped_limb import Biped_Limb
@@ -64,6 +65,7 @@ from .matrix_spline import MatrixSpline
 from .eye import Eye
 from .look import Look
 from .quadruped_leg import Quadruped_Leg
+from . creature_mouth import CreatureMouth
 
 
 
@@ -133,6 +135,8 @@ __all__ = [
 "Look",
 "quadruped_leg",
 "Quadruped_Leg",
+"creature_mouth",
+"CreatureMouth",
 ]
 
 MODULE_CLASSES = [
