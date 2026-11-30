@@ -159,7 +159,7 @@ def build(rig_name:str):
     neck = modules.Neck(rig_size=canon.scene_size, parent=canon.rig, joint_parent=spineinfo.bind_joints[-1], guides=guides.neck, control_space=[spineinfo.chest_off.ctrl], divisions=7)
     neckinfo = neck.build()
 
-    head = modules.Head(rig_size=canon.scene_size, parent=canon.rig, joint_parent=neckinfo.joint[-1], guides=guides.head, control_space=[neckinfo.control[-1].ctrl])
+    head = modules.Head(rig_size=canon.scene_size, parent=canon.rig, joint_parent=neckinfo.joint[-1], guides=guides.head, control_space=[neckinfo.switch_joints[-1]])
     headinfo = head.build()
      
 

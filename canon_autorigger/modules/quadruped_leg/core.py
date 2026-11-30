@@ -372,10 +372,6 @@ class Quadruped_Leg:
 
         
         #IK_build 
-
-
-
-
         ###############################################################################
 
         for i,jnt in enumerate(self.guides):
@@ -386,7 +382,6 @@ class Quadruped_Leg:
             self.ik_joints.append(ik_jnt)
             jnt_par = ik_jnt
 
-        self.debug_ik_chain("01 - Before IK")
 
         self.ik_handle = create_IK_rotate_plane(
             name=f"{self.part}_{self.side}",
@@ -414,7 +409,6 @@ class Quadruped_Leg:
             mirror_pv=self.side == "R",
         )
 
-        self.debug_ik_chain("03 - IK B in isolation")
 
         # Re-enable the first solver.
         cmds.setAttr(
@@ -422,9 +416,6 @@ class Quadruped_Leg:
             1,
         )
 
-        self.debug_ik_chain("04 - Both IK solvers active")
-        
-        self.debug_ik_chain("03")
 
         cmds.parent(self.ik_handle.handle, self.ik_handle.pole_vector, self.guts)
         cmds.parent(self.ik_handle_b.handle, self.ik_handle_b.pole_vector, self.guts)

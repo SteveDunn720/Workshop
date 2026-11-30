@@ -13,17 +13,19 @@ from Workshop.control import create_control
 from Workshop.joint import create_joint
 from Workshop.guide.core import GuideInfo, SplineGuideInfo
 from Workshop.guide.curve import GuideCurve
-from Workshop.transform.utils import get_distance_between
+from Workshop.transform.utils import create_transform, get_distance_between
 from Workshop.maya_api.node import MultiplyDivideNode
 from Workshop.skin.split.tag import tag_for_weight_split
+from .ik import build_spline_controls, create_IK_spline
 
-from .module_shared import module_prep, module_space
+from .module_shared import create_module_switch, module_prep, module_space
 
 
 @dataclass
 class module_info:
     control:list[Control]
     joint:list[str]
+    switch_joints:list[str]
 
 class Neck:
     MODULE_NAME = "neck"
@@ -131,25 +133,69 @@ class Neck:
     def build(self)->module_info:
 
         #modeule prep work
-        prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=False, gut=True)
+        prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=True, gut=True)
         self.main_grp = prep.main_grp
         self.control_grp = prep.control_grp
         self.guts = prep.guts
+        self.fk_grp = prep.fk_grp
+        self.ik_grp = prep.ik_grp
 
         self.controls = []
         self.bind_joints = []
         self.switch_joints = []
+        self.fk_joints = []
+        self.ik_joints = []
 
         defjnt_par=self.joint_parent
-        control_par = self.control_grp
+        control_par = self.fk_grp
 
         guide_names = []
 
         offset = get_distance_between(self.guides.lower.name, self.guides.upper.name)
 
+
+        ### switch joints ### & bind joints
+
+        for i in range(self.divisions):
+            guide_names.append(f'{self.part}_{self.side}_{i + 1:02d}')
+
+
+        self.curve = GuideCurve(
+                    curve= self.guides.curve.name, 
+                    resample_amount=self.divisions,
+                    output_names=guide_names,
+                    ignore_handles=True,
+                    align_normals=False,
+                    primary_axis='+y'
+        )
+
+        jnt_par = self.guts
+
+        for i, guide in enumerate(self.curve.locator_list):
+            if guide == self.curve.locator_list[-1]:
+                self.align_guides(guide_01=guide, guide_02=self.curve.locator_list[i-1], flip_y=True)
+                break
+            else:
+                self.align_guides(guide_01=guide, guide_02=self.curve.locator_list[i+1])
+
+            jnt = create_joint(name=f'switch_{guide.descriptor}', transform=guide.name, parent=jnt_par, connect=False, bind_set= False, ue_set=False,)
+            self.switch_joints.append(jnt)
+            jnt_par = jnt
+
+            defjnt = create_joint(name=f'def_{guide.descriptor}', transform=guide.name, parent=defjnt_par, connect=False)
+            self.bind_joints.append(defjnt)
+            defjnt_par = defjnt
+
+            constraint(drivers=[jnt], driven=defjnt, constraint_type='parent', parent=self.guts)
+
+
+        
+
+        ### fk build ###
+
         self.roll_ctrl = create_control(
             name=f'{self.roll_control_name}_{self.side}',
-            parent=self.control_grp,
+            parent=self.fk_grp,
             transform=self.guides.lower.name,
             size=self.rig_size * self.roll_control_size_scale,
             control_shape=self.roll_control_shape,
@@ -189,35 +235,19 @@ class Neck:
         self.trans_mult.input1.connect_from(f'{self.roll_ctrl.ctrl}.translate')
 
 
-        for i in range(self.divisions):
-            guide_names.append(f'{self.part}_{self.side}_{i + 1:02d}')
-
-
-        self.curve = GuideCurve(
-                    curve= self.guides.curve.name, 
-                    resample_amount=self.divisions,
-                    output_names=guide_names,
-                    ignore_handles=True,
-                    align_normals=False,
-                    primary_axis='+y'
-        )
-
         jnt_par = self.guts
 
         for i, guide in enumerate(self.curve.locator_list):
             if guide == self.curve.locator_list[-1]:
-                self.align_guides(guide_01=guide, guide_02=self.curve.locator_list[i-1], flip_y=True)
                 break
-            else:
-                self.align_guides(guide_01=guide, guide_02=self.curve.locator_list[i+1])
 
-            jnt = create_joint(name=f'switch_{guide.descriptor}', transform=guide.name, parent=jnt_par, connect=False, bind_set= False, ue_set=False,)
-            self.switch_joints.append(jnt)
+            jnt = create_joint(name=f'fk_{guide.descriptor}', transform=guide.name, parent=jnt_par, connect=False, bind_set= False, ue_set=False,)
+            self.fk_joints.append(jnt)
             jnt_par = jnt
 
             #controls
             ctrl = create_control(
-                name=guide.descriptor,
+                name=f'fk_{guide.descriptor}',
                 parent=control_par,
                 transform=guide.name,
                 size=self.rig_size * self.main_control_size_scale,
@@ -233,22 +263,72 @@ class Neck:
             self.rot_mult.output.connect_to(f'{ctrl.sdk}.rotate')
             self.trans_mult.output.connect_to(f'{ctrl.sdk}.translate')
 
-            defjnt = create_joint(name=f'def_{guide.descriptor}', transform=guide.name, parent=defjnt_par, connect=False)
-            self.bind_joints.append(defjnt)
-            defjnt_par = defjnt
 
             constraint(drivers=[ctrl.ctrl], driven=jnt, constraint_type='parent', parent=self.guts)
-            constraint(drivers=[jnt], driven=defjnt, constraint_type='parent', parent=self.guts)
+
 
         module_space(control=self.controls[0], space_list=self.control_space)
-        tag_for_weight_split(
-            influence=self.bind_joints[0],  # <-- your SOURCE joint (must already exist)
-            split_influences=self.bind_joints,  # <-- the ones you just created
+    
+
+        ### ik ###
+
+        jnt_par = create_transform(name=f'{self.part}_{self.side}_ik_joints_offset_grp', parent=self.guts)
+        constraint(drivers=self.control_space, driven=jnt_par)
+        
+        for i, guide in enumerate(self.curve.locator_list):
+            if guide == self.curve.locator_list[-1]:
+                break
+
+            jnt = create_joint(name=f'ik_{guide.descriptor}', transform=guide.name, parent=jnt_par, connect=False, bind_set= False, ue_set=False,)
+            self.ik_joints.append(jnt)
+            jnt_par = jnt
+
+        self.ik = create_IK_spline(
+            name=f'{self.part}_{self.side}_ik',
+            start_joint=self.ik_joints[0],
+            end_joint=self.ik_joints[-1],
+            curve=self.guides.curve.name,
+            duplicate_curve=True,
+            curve_parent=self.guts,
         )
 
-        #joints
+        spline_controls = build_spline_controls(
+            name=f"ik_{self.part}_{self.side}",
+            ik=self.ik,
+            parent=self.ik_grp,
+            guts=self.guts,
+            control_size=self.rig_size * self.main_control_size_scale,
+            control_space=self.control_space
+        )
+
+
+        ### switch ###
+
+        self.spine_switch = create_module_switch(
+            driven=self.switch_joints,
+            drivers={
+                'fk': {
+                    'joints': self.fk_joints,
+                    'visibility': [self.fk_grp]
+                },
+                'ik': {
+                    'joints': self.ik_joints,
+                    'visibility': [self.ik_grp]
+                },
+            },
+            node_attr=self.main_grp,
+            descriptor=f"{self.part}_{self.side}",
+        )
+
+
+     
         cmds.delete(self.curve.group)
 
+        tag_for_weight_split(
+                    influence=self.bind_joints[0],  # <-- your SOURCE joint (must already exist)
+                    split_influences=self.bind_joints,  # <-- the ones you just created
+                )
 
-        neck_info = module_info(control =self.controls, joint=self.bind_joints,)
+
+        neck_info = module_info(control =self.controls, joint=self.bind_joints, switch_joints=self.switch_joints)
         return neck_info
