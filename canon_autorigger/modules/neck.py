@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import maya.cmds as cmds
 
 from Workshop.control.core import Control
-from Workshop.maya_api.attribute_utils import set_attribute
+from Workshop.maya_api.attribute_utils import add_proxy, set_attribute
 from Workshop.canon_autorigger.build_management.dev import create_dev_attribute
 from Workshop.canon_autorigger.module_schema import (
     ModuleRelationship, ModuleSetting, ModuleSplineGuide,
@@ -290,6 +290,7 @@ class Neck:
             curve=self.guides.curve.name,
             duplicate_curve=True,
             curve_parent=self.guts,
+            cv_count=3,
         )
 
         spline_controls = build_spline_controls(
@@ -300,6 +301,8 @@ class Neck:
             control_size=self.rig_size * self.main_control_size_scale,
             control_space=self.control_space
         )
+
+        cmds.parent(self.ik.handle, self.guts)
 
 
         ### switch ###
@@ -319,6 +322,10 @@ class Neck:
             node_attr=self.main_grp,
             descriptor=f"{self.part}_{self.side}",
         )
+
+
+        add_proxy(source=self.spine_switch, proxy_list=[control.ctrl for control in self.controls])
+        add_proxy(source=self.spine_switch, proxy_list=[control.ctrl for control in spline_controls.controls])
 
 
      

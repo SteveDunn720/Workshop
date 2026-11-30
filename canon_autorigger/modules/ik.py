@@ -220,6 +220,7 @@ def create_IK_spline(
     simplify_curve: bool = False,
     root_on_curve: bool = True,
     curve_parent: str | None = None,
+    cv_count: int | None = None,
 ) -> IK_data:
 
     # --------------------------------------------------
@@ -244,6 +245,28 @@ def create_IK_spline(
                 name=f"{name}_IK_curve",
                 returnRootsOnly=True,
             )[0]
+
+        if cv_count is not None:
+            if cv_count < 2:
+                raise ValueError("Spline must have at least 2 CVs.")
+
+            degree = min(3, cv_count - 1)
+            spans = cv_count - degree
+
+            cmds.rebuildCurve(
+                curve,
+                constructionHistory=False,
+                replaceOriginal=True,
+                rebuildType=0,
+                endKnots=1,
+                keepRange=0,
+                keepControlPoints=False,
+                keepEndPoints=True,
+                keepTangents=False,
+                spans=spans,
+                degree=degree,
+            )
+        
 
         ik_handle, effector = cmds.ikHandle(
             name=f"{name}_IK_handle",

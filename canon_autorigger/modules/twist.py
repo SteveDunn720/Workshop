@@ -32,6 +32,7 @@ class TwistData:
 # Helpers
 # ----------------------------------------------------------------------
 
+
 def _get_twist_axis_sign(
     source: str,
     target: str,
@@ -575,8 +576,8 @@ def create_twist_control(
         attributeType="double",
         minValue=0.0,
         maxValue=1.0,
-        defaultValue=1,
-        keyable=True,
+        defaultValue=0,
+        keyable=False,
     )
 
     # ---------------------------------------------------------
