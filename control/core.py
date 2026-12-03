@@ -174,6 +174,7 @@ def create_control(
     else:
         sdk_transform = None
         control_parent = top_transform
+        
     
     control_name = f"{name}{CONTROL_SUFFIX}"
     # We call a function to create an mGear compatible control here, since mGear is rather specific about what it needs.
@@ -191,6 +192,12 @@ def create_control(
     )
 
     tag_control(control_transform)
+
+    # Make rotate order keyable and visible in the Channel Box
+    cmds.setAttr(f"{control_transform}.rotateOrder", keyable=True)
+
+    # Hide visibility without locking it
+    cmds.setAttr(f"{control_transform}.visibility", keyable=False, channelBox=False)
 
     
 
