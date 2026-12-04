@@ -155,7 +155,7 @@ def create_control(
             raise RuntimeError(f"{transform} is not a valid transform name or MMatrix")
     else:
         transform_matrix = None
-    parent_transform = parent.transform if isinstance(parent, Control) else parent
+    parent_transform = parent.ctrl if isinstance(parent, Control) else parent
 
     top_transform = create_transform(
         name=f"{name}{TOP_SUFFIX}", parent=parent_transform, transform=transform_matrix
