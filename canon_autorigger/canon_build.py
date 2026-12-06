@@ -152,7 +152,7 @@ def build(rig_name:str, config:rig_config):
             nl_fold = modules.NL_Fold(rig_size=canon.scene_size, side=side, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=[guides.nl[0]], control_space=[faceinfo.lower_control], upper_driver=noseinfo.control, lower_driver=mouthinfo.macro[f'upper_corner_{side}'], corner=mouthinfo.corner_controls[side] )
             nl_foldinfo = nl_fold.build()
 
-            brow = modules.Brow(rig_size=canon.scene_size, side=side, parent=canon.rig, joint_parent=faceinfo.top_joint, guides=[guides.brow[0]], control_space=[faceinfo.top_control], )
+            brow = modules.Brow(rig_size=canon.scene_size, side=side, parent=canon.rig, joint_parent=faceinfo.top_joint, guides=guides.brow[side], control_space=[faceinfo.top_control], interpolate_guide = guides.brow[f'{side}_upper'])
             browinfo = brow.build()
 
             cheek = modules.Cheek(rig_size=canon.scene_size, side=side, parent=canon.rig, joint_parent=faceinfo.mid_joint, guides=guides.cheek[side], puff_space=[faceinfo.lower_control], cheekbone_space=[faceinfo.upper_control], driver=jawinfo.jaw, head_space=headinfo.control, mouth_corner=mouthinfo.corner_controls[side])

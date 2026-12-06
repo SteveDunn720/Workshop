@@ -42,7 +42,7 @@ class cannon_guide_config:
     teeth:list[GuideInfo]
     tongue:GuideInfo
     nl:list[GuideInfo]
-    brow:list[GuideInfo]
+    brow:dict[str,GuideInfo]
     cheek:dict[str, list[GuideInfo]]
     ear:dict[str,GuideInfo]
     eye:dict[str,dict[str,GuideInfo]]
@@ -95,6 +95,7 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
     elbow_correctives = {}
     wrist_correctives = {}
     chest_correctives = {}
+    brow = {}
     
 
     for side in ['L', 'R']:
@@ -141,6 +142,8 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
                     "iris_diam": read_guide(f"iris_{side}_guide"),
                     "pupil_diam": read_guide(f"pupil_{side}_guide"),
                 }
+        brow[side] = read_guide(f'brow_{side}_guide')
+        brow[f'{side}_upper'] = read_guide(f'brow_interpolate_{side}_guide')
         
         
         hip_correctives[side] = [read_guide(f'psoasup_{side}_guide'), read_guide(f'psoasdown_{side}_guide'), read_guide(f'glutelow_{side}_guide'), read_guide(f'glutemid_{side}_guide'), read_guide(f'gluteup_{side}_guide'), read_guide(f'trochanter_{side}_guide')]
@@ -161,7 +164,7 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
     teeth = [read_guide('teeth_upper_L_guide'),read_guide('teeth_upper_R_guide'), read_guide('teeth_lower_L_guide'), read_guide('teeth_lower_R_guide') ]
     tongue = read_guide('tongue_M_guide')
     nl = [read_guide('nl_L_guide'), read_guide('nl_R_guide')]
-    brow = [read_guide('brow_L_guide'), read_guide('brow_R_guide')]
+    #brow = [read_guide('brow_L_guide'), read_guide('brow_R_guide'), read_guide('brow_interpolate_L_guide'), read_guide('brow_interpolate_R_guide')]
 
 
 

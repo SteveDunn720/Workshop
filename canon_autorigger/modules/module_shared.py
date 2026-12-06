@@ -885,7 +885,7 @@ def create_mid_blend_driver_offset(
 
 def create_driver_joint(control:Control, parent:str)->str:
     offset = create_transform(name=f'{control.name}_driver_joint_offset', parent=parent, transform=control.ctrl)
-    jnt = create_joint(name=f'driver_{control.name}_jnt', parent=offset, transform=control.ctrl, connect=False, bind_set=False)
+    jnt = create_joint(name=f'driver_{control.name}', parent=offset, transform=control.ctrl, connect=False, bind_set=False)
     for attr in ['translate', 'rotate',]:
         for axis in ['X', 'Y', 'Z']:
             connect_attributes(source=f'{control.ctrl}.{attr}{axis}', destination=[f'{jnt}.{attr}{axis}'])

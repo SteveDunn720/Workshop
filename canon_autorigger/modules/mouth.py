@@ -1131,7 +1131,7 @@ class Mouth:
                     shape_rotation_offset=(90, 0, -90)
                 )
 
-                create_driver_joint(control=self.l_corner, parent=self.guts)
+                create_driver_joint(control=self.r_corner, parent=self.guts)
 
                 corner_controls['R'] = self.r_corner
 

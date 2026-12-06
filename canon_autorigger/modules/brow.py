@@ -8,6 +8,7 @@ from Workshop.control import create_control
 from Workshop.joint import create_joint
 from Workshop.spline.matrix_spline.build import matrix_spline_from_transforms
 from Workshop.transform.utils import create_transform
+from .correctives.interpolate_joints import create_interpolated_joints
 from .module_shared import create_mid_blend_driver_offset, module_prep, module_space
 from Workshop.guide.core import GuideInfo, create_guide_from_position, mirror_guide, read_guide, align_guides
 from Workshop.skin.split.tag import tag_for_weight_split
@@ -50,12 +51,13 @@ class Brow:
 
     def __init__(
         self,
+        interpolate_guide:GuideInfo,
+        guides:GuideInfo,
         part: str = "brow",
         side: str = "M",
         parent: str = "components",
         control_parent: str | None = None,
         rig_size: float = 1.0,
-        guides: list | None = None,
         joint_parent:str = 'skel',
         control_space:list | None = None,
         control_color:str = 'MISC',
@@ -82,7 +84,7 @@ class Brow:
         self.parent: str = parent
         self.control_parent: str | None = control_parent
         self.rig_size: float = rig_size
-        self.guides: list = guides if guides is not None else []
+        self.guides = guides 
         self.joint_parent = joint_parent
         self.control_space = control_space if control_space is not None else []
         self.control_color = control_color
@@ -108,6 +110,7 @@ class Brow:
         else:
             self.main_color = 'Right'
             self.sub_color = 'SubRight'
+        self.interpolate_guide = interpolate_guide
 
     # -------------------
     # Build steps
@@ -131,10 +134,10 @@ class Brow:
         percent = 1/(self.divisions)
         pins = []
 
-        arc_length = cmds.arclen(self.guides[0].name)
+        arc_length = cmds.arclen(self.guides.name)
 
         pos = cmds.pointOnCurve(
-            self.guides[0].name,
+            self.guides.name,
             parameter=.5,
             position=True,
             turnOnPercentage=True,
@@ -167,7 +170,7 @@ class Brow:
         for i in range(2):
             mac = 'inner' if i == 0 else 'outer'
             pos = cmds.pointOnCurve(
-                self.guides[0].name,
+                self.guides.name,
                 parameter=.3333 if i ==0 else .666,
                 position=True,
                 turnOnPercentage=True,
@@ -206,7 +209,7 @@ class Brow:
         for i in range(4):
             par = macro_controls[0] if i in [0,1] else macro_controls[1]
             pos = cmds.pointOnCurve(
-                self.guides[0].name,
+                self.guides.name,
                 parameter=driver_percent * (i),
                 position=True,
                 turnOnPercentage=True,
@@ -237,7 +240,7 @@ class Brow:
         
         for i in range(self.divisions + 1):
             pos = cmds.pointOnCurve(
-                self.guides[0].name,
+                self.guides.name,
                 parameter=percent * (i),
                 position=True,
                 turnOnPercentage=True,
@@ -301,3 +304,18 @@ class Brow:
             parent=self.guts,
             degree=2,
         )
+
+        if self.interpolate_guide:
+            interpolation = create_interpolated_joints(
+                name=f'{self.part}_{self.side}',
+                joints=joints,
+                guide_curve=self.interpolate_guide.name,
+                joint_parent=self.joint_parent,
+                pin_parent=self.guts,
+                blend_rotation=False,
+                skin_split=True,
+                split_lead=joints[0],
+                
+            )
+
+            constraint(drivers=[self.control_space[0]], driven=interpolation.curve)
