@@ -13,7 +13,7 @@ from Workshop.transform.utils import create_transform
 from Workshop.spline.matrix_spline.build import matrix_spline_from_transforms
 from Workshop.skin.split.tag import tag_for_weight_split
 
-from .module_shared import create_driver_offset,module_prep, module_space
+from .module_shared import create_driver_offset,module_prep, module_space, create_driver_joint
 
 
 @dataclass
@@ -1106,6 +1106,8 @@ class Mouth:
 
                 corner_controls['L'] = self.l_corner
 
+                create_driver_joint(control=self.l_corner, parent=self.guts)
+
                 self.connect_jaw(jaw=self.jaw, control=self.l_corner, rot_mult=.4, x_mult=.4,  x_negative_mult=1.0,)
 
                 lock_tag(object=self.l_corner.ctrl, translate=(False,False,True), rotate=(True,True,False), scale=(True,True,True), visibility=True, hide_tag=True)
@@ -1128,6 +1130,8 @@ class Mouth:
                     shape_position_offset=(0, 0, self.rig_size/80),
                     shape_rotation_offset=(90, 0, -90)
                 )
+
+                create_driver_joint(control=self.l_corner, parent=self.guts)
 
                 corner_controls['R'] = self.r_corner
 

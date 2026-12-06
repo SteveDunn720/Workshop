@@ -9,8 +9,8 @@ from Workshop.control.core import Control
 from Workshop.transform.utils import create_transform
 from Workshop.transform.utils import create_space_switch
 from Workshop.tag.core import obj_vis_tag
-from joint import create_joint
-from maya_api.attribute_utils import connect_attributes
+from Workshop.joint import create_joint
+from Workshop.maya_api.attribute_utils import connect_attributes
 
 
 @dataclass
