@@ -4,6 +4,8 @@ from Workshop.canon_autorigger.module_schema import ModuleRelationship, ModuleSe
 from Workshop.control import create_control
 from Workshop.control.core import Control
 from Workshop.joint import create_joint
+from Workshop.maya_api.node.utility import RemapValueNode
+from Workshop.transform.utils import create_transform
 
 from .module_shared import (
     create_blend_driver_offset,
@@ -11,6 +13,8 @@ from .module_shared import (
     module_prep,
     module_space,
 )
+
+import maya.cmds as cmds
 
 
 @dataclass
@@ -52,6 +56,7 @@ class Cheek:
         cheekbone_space,
         driver,
         head_space,
+        mouth_corner:Control,
         part: str = "cheek",
         side: str = "M",
         parent: str = "components",
@@ -72,6 +77,8 @@ class Cheek:
         cheekbone_y_range: tuple[float, float] = (0.0, 0.0),
         cheekbone_z_range: tuple[float, float] = (-5.0, 5.0),
         control_color: str | None = None,
+        corner_follow:float = 2/3
+        
     ):
         self.part = part
         self.side = side
@@ -97,6 +104,8 @@ class Cheek:
         self.cheekbone_space = cheekbone_space
         self.driver = driver
         self.head_space = head_space
+        self.mouth_corner=mouth_corner
+        self.corner_follow = corner_follow
 
     def build(self) -> module_info:
         prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=False, gut=True)
@@ -155,5 +164,16 @@ class Cheek:
             y_range=self.cheekbone_y_range,
             z_range=self.cheekbone_z_range,
         )
+
+        if self.corner_follow:
+            corner_offset = create_transform(name=f'{self.puff_ctrl.name}_corner_sdk', transform=self.puff_ctrl.top, parent=self.puff_ctrl.top)
+            cmds.parent(self.puff_ctrl.ctrl, corner_offset)
+            remap = RemapValueNode.create(name=f'{self.puff_ctrl.name}_corner_remap')
+            remap.input_max.set(100 * self.rig_size)
+            remap.output_max.set(100 * self.rig_size * self.corner_follow)
+            remap.input_value.connect_from(f'{self.mouth_corner.ctrl}.translateX')
+            remap.output.connect_to(f'{corner_offset}.translateX')
+
+
 
         return module_info(control=self.cheekbone_ctrl, joint=self.puff_joint)

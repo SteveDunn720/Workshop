@@ -9,6 +9,8 @@ from Workshop.control.core import Control
 from Workshop.transform.utils import create_transform
 from Workshop.transform.utils import create_space_switch
 from Workshop.tag.core import obj_vis_tag
+from joint import create_joint
+from maya_api.attribute_utils import connect_attributes
 
 
 @dataclass
@@ -879,3 +881,12 @@ def create_mid_blend_driver_offset(
         pos=blend_pos,
         offset=blend_offset,
     )
+
+
+def create_driver_joint(control:Control, parent:str)->str:
+    offset = create_transform(name=f'{control.name}_driver_joint_offset', parent=parent, transform=control.ctrl)
+    jnt = create_joint(name=f'driver_{control.name}_jnt', parent=offset, transform=control.ctrl, connect=False, bind_set=False)
+    for attr in ['translate', 'rotate',]:
+        for axis in ['X', 'Y', 'Z']:
+            connect_attributes(source=f'{control.ctrl}.{attr}{axis}', destination=[f'{jnt}.{attr}{axis}'])
+    return jnt
