@@ -311,3 +311,92 @@ def import_split_scene_files(
                 cmds.deleteAttr(f"{node}.{SPLIT_PARENT_ATTR}")
 
     return True
+
+
+def confirm_save_scene() -> bool:
+    """Prompt the user to save any unsaved changes.
+
+    Returns:
+        True if it is safe to replace the current scene.
+        False if the user cancelled or saving failed.
+    """
+    if not cmds.file(query=True, modified=True):
+        return True
+
+    scene_name = cmds.file(query=True, sceneName=True)
+    display_name = Path(scene_name).name if scene_name else "Untitled"
+
+    response = cmds.confirmDialog(
+        title="Unsaved Changes",
+        message=(
+            f"'{display_name}' contains unsaved changes.\n\n"
+            "Would you like to save before continuing?"
+        ),
+        button=["Save", "Don't Save", "Cancel"],
+        defaultButton="Save",
+        cancelButton="Cancel",
+        dismissString="Cancel",
+        icon="warning",
+    )
+
+    if response == "Cancel":
+        return False
+
+    if response == "Don't Save":
+        return True
+
+    try:
+        if scene_name:
+            cmds.file(save=True)
+        else:
+            filepath = cmds.fileDialog2(
+                caption="Save Maya Scene",
+                fileMode=0,
+                fileFilter=(
+                    "Maya Binary (*.mb);;"
+                    "Maya ASCII (*.ma)"
+                ),
+                dialogStyle=2,
+            )
+
+            if not filepath:
+                return False
+
+            path = Path(filepath[0])
+
+            if path.suffix.lower() not in {".ma", ".mb"}:
+                path = path.with_suffix(".mb")
+
+            file_type = (
+                "mayaAscii"
+                if path.suffix.lower() == ".ma"
+                else "mayaBinary"
+            )
+
+            cmds.file(rename=str(path))
+            cmds.file(save=True, type=file_type)
+
+    except RuntimeError:
+        log.exception("Failed to save the current Maya scene.")
+        return False
+
+    return True
+
+
+def new_maya_scene(*, force: bool = False) -> bool:
+    """Create a new Maya scene.
+
+    Args:
+        force: Create a new scene without prompting to save
+            unsaved changes.
+
+    Returns:
+        True if a new scene was created, False otherwise.
+    """
+    if not force and not confirm_save_scene():
+        return False
+
+    cmds.file(new=True, force=True)
+
+    log.info("Created a new Maya scene.")
+    return True
