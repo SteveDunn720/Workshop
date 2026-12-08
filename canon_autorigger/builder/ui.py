@@ -202,6 +202,7 @@ class AssetTab(QtWidgets.QWidget):
             import_guides(
                 rig=self.name,
                 rig_type=self.category,
+                new_scene=True
             )
 
             self.status.setText(f"Loaded guides for {self.name}")

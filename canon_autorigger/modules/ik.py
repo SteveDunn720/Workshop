@@ -7,6 +7,7 @@ from Workshop.transform.constraint import constraint, Constraint
 
 from Workshop.transform.matrix import matrix_constraint
 from .module_shared import module_space
+from maya.api.OpenMaya import MVector
 
 
 @dataclass
@@ -112,36 +113,104 @@ def create_IK_rotate_plane(
 
     
 
-def generate_autoPV(joints: list, name: str = "pv_name", mirror:bool=False) -> str:
+def generate_autoPV(
+    joints: list[str],
+    name: str = "pv_name",
+    mirror: bool = False,
+    fallback_axis: str = "z",
+    distance_multiplier: float = 1.0,
+    tolerance: float = .001,
+    force_fallback:bool=False,
+) -> str:
 
     p0 = get_position(joints[0])
     p1 = get_position(joints[1])
     p2 = get_position(joints[2])
 
-    limb_dir = (p2 - p0)
+    upper_dir = p1 - p0
+    lower_dir = p2 - p1
+    limb_dir = p2 - p0
+
+    first_dist = upper_dir.length()
+    second_dist = lower_dir.length()
+
+    if min(first_dist, second_dist, limb_dir.length()) < 1e-8:
+        raise ValueError("Cannot calculate PV for a degenerate limb.")
+
+    upper_dir.normalize()
+    lower_dir.normalize()
     limb_dir.normalize()
 
-    normal = get_plane_normal(joints[0], joints[1], joints[2])
-    normal.normalize()
+    normal = upper_dir ^ lower_dir
 
-    # stable PV direction (THIS is the fix)
-    pv_dir = normal ^ limb_dir
-    pv_dir.normalize()
+    print(normal.length(), tolerance)
 
-    # distance scale
-    first_dist = (p1 - p0).length()
-    second_dist = (p2 - p1).length()
-    avg_dist = (first_dist + second_dist) * -1
+    if normal.length() < tolerance or force_fallback:
 
-    mid_pos = p1
+        # Straight limb: use the middle joint's local axis.
+        axis = fallback_axis.lower().lstrip("-")
+        sign = -1.0 if fallback_axis.startswith("-") else 1.0
 
-    pv_pos = mid_pos + (pv_dir * avg_dist)
+        axis_indices = {"x": 0, "y": 4, "z": 8}
 
-    pv_matrix = convert_to_matrix(pos=(pv_pos.x, pv_pos.y, pv_pos.z))
+        if axis not in axis_indices:
+            raise ValueError(f"Invalid fallback axis: {fallback_axis}")
 
-    pv_object = create_transform(name=name, parent=None, transform=pv_matrix)
+        matrix = cmds.xform(
+            joints[1],
+            query=True,
+            worldSpace=True,
+            matrix=True,
+        )
+
+        index = axis_indices[axis]
+
+        fallback_dir = MVector(
+            matrix[index],
+            matrix[index + 1],
+            matrix[index + 2],
+        ) * sign
+
+        fallback_dir.normalize()
+
+        # Project the fallback axis perpendicular to the limb.
+        pv_dir = fallback_dir - limb_dir * (
+            fallback_dir * limb_dir
+        )
+
+        if pv_dir.length() < 1e-8:
+            raise ValueError(
+                f"Fallback axis {fallback_axis} is parallel "
+                "to the limb direction."
+            )
+
+        pv_dir.normalize()
+
+    else:
+
+        # Bent limb: use the original geometric calculation.
+        normal.normalize()
+
+        pv_dir = limb_dir ^ normal
+        pv_dir.normalize()
+
+    # Distance from the middle joint.
+    distance = (first_dist + second_dist) * distance_multiplier
+
+    pv_pos = p1 + (pv_dir * distance)
+
+    pv_matrix = convert_to_matrix(
+        pos=(pv_pos.x, pv_pos.y, pv_pos.z)
+    )
+
+    pv_object = create_transform(
+        name=name,
+        parent=None,
+        transform=pv_matrix,
+    )
+
     if mirror:
-            cmds.setAttr(f'{pv_object}.scaleX', -1) #type:ignore
+        cmds.setAttr(f"{pv_object}.scaleX", -1)
 
     return pv_object
 

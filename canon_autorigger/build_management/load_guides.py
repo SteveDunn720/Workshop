@@ -3,7 +3,7 @@ import maya.cmds as cmds
 
 from Workshop.config import RIG_BUILD_DIRECTORY, CANNON_DIRECTORY, CANNON_PROP_DIRECTORY
 from .file_managment import import_guides
-
+from Workshop.io.maya import new_maya_scene
 
 @dataclass
 class import_info:
@@ -12,7 +12,9 @@ class import_info:
 
 
 
-def load_guides(rig:str, rig_type:str = 'canon'):
+def load_guides(rig:str, rig_type:str = 'canon', new_scene:bool=False):
+    if new_scene:
+        new_maya_scene()
     import_node_list = []
     import_guides(rig_type=rig_type, rig=rig, work=False)
 

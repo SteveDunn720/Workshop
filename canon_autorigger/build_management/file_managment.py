@@ -3,7 +3,7 @@
 from pathlib import Path
 import maya.cmds as cmds
 
-from Workshop.io.maya import export_maya_file, import_maya_file
+from Workshop.io.maya import export_maya_file, import_maya_file, new_maya_scene
 from Workshop.config import RIG_BUILD_DIRECTORY, CANNON_DIRECTORY, CANNON_PROP_DIRECTORY
 
 
@@ -24,7 +24,9 @@ def export_guides(rig:str, rig_type:str):
     if cmds.objExists('work'):
         export_maya_file(filepath=Path(work_file), binary=True, nodes=['work'] )
 
-def import_guides(rig: str, rig_type: str, work:bool = True):
+def import_guides(rig: str, rig_type: str, work:bool = True, new_scene:bool=False):
+    if new_scene:
+        new_maya_scene()
     model_file, guide_file, work_file = _resolve_path(
         rig=rig,
         rig_type=rig_type,

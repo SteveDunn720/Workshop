@@ -10,6 +10,7 @@ from Workshop.canon_autorigger.canon_rig_config import read_guides
 from Workshop.canon_autorigger.modules.foot.roll_guides import generate_foot_guides
 from Workshop.canon_autorigger.prop_auto_resolve import auto_build_prop
 from Workshop.guide.resolver import resolve_module_instances
+from Workshop.io.maya import new_maya_scene
 
 @dataclass
 class rig_config:
@@ -23,7 +24,7 @@ def build(rig_name:str, config:rig_config):
 
     #build_prep
 
-    cmds.file(new=True, force=True)
+    new_maya_scene()
     imported_nodes = load_guides(rig_type='Characters', rig=rig_name)
     canon = configure_canon_scene(rig_name=rig_name)
     cmds.refresh()
