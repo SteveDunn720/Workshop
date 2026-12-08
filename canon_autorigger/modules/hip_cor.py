@@ -186,7 +186,7 @@ class Hip_Cor:
         )
         gluteslow.build()
 
-        glutesmid = Blend(
+        """glutesmid = Blend(
             part=self.glutesmid_name,
             side=self.side,
             parent=self.main_grp,
@@ -199,7 +199,7 @@ class Hip_Cor:
             pop_amount=self.rig_size * self.glutesmid_amount_scale,
             pop_axis=self.glutesmid_pop_axis,
         )
-        glutesmid.build()
+        glutesmid.build()"""
 
         glutesup = Pull(
             part=self.glutesup_name,

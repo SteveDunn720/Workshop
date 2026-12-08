@@ -117,6 +117,14 @@ def build(rig_name:str, config:rig_config):
             chest_cor = modules.Chest_Cor(rig_size=canon.scene_size, joint_parent=spineinfo.bind_joints[-1], parent=canon.correctives, side=side, guides=guides.chest_correctives[side], driver=arm_info.upper_sub_joints[0], parent_space=spineinfo.chest_off.ctrl, clav_driver=clav_info.joint, blend=guides.chest_correctives[f'{side}_bicep'], blend_parent=clav_info.joint, blend_driver=arm_info.bind_joints[0],)
             chest_cor_info = chest_cor.build()
 
+            breast = modules.Arbit(part='breast', rig_size=canon.scene_size/20, joint_parent=spineinfo.bind_joints[-1], parent=canon.rig, side=side, guides=[guides.breast[side]], control_shape='round_square', control_space=[f'def_pec_01_{side}_twist_01_jnt'], control_color='Left' if side == 'L' else 'Right') #fix controlSpace
+            breast_info = breast.build()
+
+            glute = modules.Arbit(part='glute', rig_size=canon.scene_size/20, joint_parent=hipinfo.hip_joint, parent=canon.rig, side=side, guides=[guides.glutes[side]], control_shape='round_square', control_space=[hipinfo.hip_control], control_color='Left' if side == 'L' else 'Right') #fix controlSpace
+            glute_info = glute.build()
+
+            scapula = modules.Arbit(part='scapula', rig_size=canon.scene_size/20, joint_parent=spineinfo.bind_joints[-1], parent=canon.rig, side=side, guides=[guides.scapula[side]], control_shape='round_square', control_space=[clav_info.control], control_color='Left' if side == 'L' else 'Right') #fix controlSpace
+            scapula_info = scapula.build()
 
             """pec = modules.Ik_correctives(part="pec", rig_size=canon.scene_size, joint_parent=spineinfo.bind_joints[-1], parent=canon.rig, side=side, guides=guides.pec_correctives[side], end_ik_space=[arm_info.switch_joints[0]], root_ik_space=[spineinfo.chest_off.ctrl], divisions=1) #type:ignore
             pec.build()

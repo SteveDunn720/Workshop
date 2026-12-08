@@ -29,6 +29,10 @@ class cannon_guide_config:
     wrist_correctives:dict[str,list[GuideInfo]] | None
     chest_correctives:dict | None
 
+    breast:dict[str,GuideInfo]
+    scapula:dict[str,GuideInfo]
+    glutes:dict[str,GuideInfo]
+
     """pec_correctives:dict[str,list[GuideInfo]] | None
     trap_correctives:dict[str,list[GuideInfo]] | None
     necktrap_correctives:dict[str,list[GuideInfo]] | None"""
@@ -96,6 +100,9 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
     wrist_correctives = {}
     chest_correctives = {}
     brow = {}
+    breast = {}
+    scapula = {}
+    glutes = {}
     
 
     for side in ['L', 'R']:
@@ -144,6 +151,9 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
                 }
         brow[side] = read_guide(f'brow_{side}_guide')
         brow[f'{side}_upper'] = read_guide(f'brow_interpolate_{side}_guide')
+        breast[side] = read_guide(f'breast_{side}_guide')
+        scapula[side] = read_guide(f'scap_{side}_guide')
+        glutes[side] = read_guide(f'glute_{side}_guide')
         
         
         hip_correctives[side] = [read_guide(f'psoasup_{side}_guide'), read_guide(f'psoasdown_{side}_guide'), read_guide(f'glutelow_{side}_guide'), read_guide(f'glutemid_{side}_guide'), read_guide(f'gluteup_{side}_guide'), read_guide(f'trochanter_{side}_guide')]
@@ -197,6 +207,10 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
         elbow_correctives = elbow_correctives,
         wrist_correctives = wrist_correctives,
         chest_correctives = chest_correctives,
+
+        breast = breast,
+        scapula = scapula,
+        glutes = glutes,
 
         full_joint_correctives=True,
 
