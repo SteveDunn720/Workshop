@@ -161,7 +161,7 @@ class Clav:
 
         module_space(control=self.clav_ctrl, space_list=self.control_space)
 
-        self.clav_joint = create_joint(name=f'def_{self.part}_{self.side}', transform=self.clav_ctrl.ctrl, connect=True, parent=self.joint_parent)
+        self.clav_joint = create_joint(name=f'def_{self.part}_{self.side}', transform=self.clav_ctrl.ctrl, connect=False, parent=self.joint_parent, dont_mirror=False)
 
         constraint(drivers=[self.clav_ctrl.ctrl], driven=self.clav_joint, constraint_type='parent', parent=self.guts)
 
