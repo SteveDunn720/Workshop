@@ -127,16 +127,16 @@ class Hip:
 
         self.joint = create_joint(
             name=self.joint_name or f"def_{self.guides[0].descriptor}", #type:ignore
-            transform=self.guides[0].name, #type:ignore
+            transform=self.hip_ctrl.ctrl, #type:ignore
             connect=True,
             parent=self.joint_parent,
         )
-        constraint(
+        """constraint(
             drivers=[self.hip_ctrl.ctrl],
             driven=self.joint,
             parent=self.guts,
             constraint_type="parent",
-        )
+        )"""
         module_space(space_list=self.control_space, control=self.COG_ctrl)
         return module_info(
             cog_control=self.COG_ctrl,
