@@ -109,13 +109,10 @@ def get_distance_ratio(
         name=f"{name}_ratio_MD"
     )
 
-    cmds.setAttr(
-        f"{ratio.name}.operation",
-        2,
-    )
-
+    ratio.input2.set((rest_distance, 1.0, 1.0))
     ratio.input1.x.connect_from(distance)
-    ratio.input2.x.set(rest_distance)
+
+    cmds.setAttr(f"{ratio.name}.operation", 2)
 
     return f"{ratio.name}.outputX", rest_distance
 
@@ -271,15 +268,15 @@ def limit_soft_offset(
         name=f"{name}_limitRatio_MD"
     )
 
-    cmds.setAttr(
-        f"{ratio.name}.operation", 2
-    )
+    ratio.input2.set((1.0, 1.0, 1.0))
 
     ratio.input1.x.set(max_distance)
 
     ratio.input2.x.connect_from(
         f"{safe_distance}.outColorR"
     )
+
+    cmds.setAttr(f"{ratio.name}.operation", 2)
 
     clamp = cmds.createNode(
         "clamp",
@@ -575,13 +572,10 @@ def get_chain_length_ratio(
         name=f"{name}_lengthRatio_MD"
     )
 
-    cmds.setAttr(
-        f"{ratio.name}.operation",
-        2,
-    )
-
+    ratio.input2.set((rest_length, 1.0, 1.0))
     ratio.input1.x.connect_from(total.output)
-    ratio.input2.x.set(rest_length)
+
+    cmds.setAttr(f"{ratio.name}.operation", 2)
 
     return f"{ratio.name}.outputX"
 
@@ -710,10 +704,13 @@ def create_soft_limit(
         )
 
         if divide:
-            cmds.setAttr(f"{node.name}.operation", 2)
+            node.input2.set((1.0, 1.0, 1.0))
 
         connect_or_set(f"{node.name}.input1X", a)
         connect_or_set(f"{node.name}.input2X", b)
+
+        if divide:
+            cmds.setAttr(f"{node.name}.operation", 2)
 
         return f"{node.name}.outputX"
 
