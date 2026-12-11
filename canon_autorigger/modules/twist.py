@@ -759,38 +759,41 @@ def _drive_twist_rotation(
         twist_source = f"{end_driver}.rotate{primary_axis}"
 
     twist_mult = cmds.createNode(
-        "multDoubleLinear", name=f"{twist_joint}_twist_mult",
+        "multiplyDivide", name=f"{twist_joint}_twist_mult",
     )
-    cmds.connectAttr(twist_source, f"{twist_mult}.input1", force=True)
+    cmds.setAttr(f"{twist_mult}.operation", 1)
+    cmds.connectAttr(twist_source, f"{twist_mult}.input1X", force=True)
     cmds.setAttr(
-        f"{twist_mult}.input2",
+        f"{twist_mult}.input2X",
         weight * segment_sign,
     )
-    result = f"{twist_mult}.output"
+    result = f"{twist_mult}.outputX"
 
     control_transform = _get_control_transform(control)
     if control_transform:
         control_weight = _get_control_weight(weight)
         control_mult = cmds.createNode(
-            "multDoubleLinear", name=f"{twist_joint}_control_twist_mult",
+            "multiplyDivide", name=f"{twist_joint}_control_twist_mult",
         )
+        cmds.setAttr(f"{control_mult}.operation", 1)
         cmds.connectAttr(
             f"{control_transform}.rotate{primary_axis}",
-            f"{control_mult}.input1", force=True,
+            f"{control_mult}.input1X", force=True,
         )
         cmds.setAttr(
-            f"{control_mult}.input2",
+            f"{control_mult}.input2X",
             control_weight * control_sign,
         )
 
         twist_add = cmds.createNode(
-            "addDoubleLinear", name=f"{twist_joint}_twist_add",
+            "plusMinusAverage", name=f"{twist_joint}_twist_add",
         )
-        cmds.connectAttr(result, f"{twist_add}.input1", force=True)
+        cmds.setAttr(f"{twist_add}.operation", 1)
+        cmds.connectAttr(result, f"{twist_add}.input1D[0]", force=True)
         cmds.connectAttr(
-            f"{control_mult}.output", f"{twist_add}.input2", force=True,
+            f"{control_mult}.outputX", f"{twist_add}.input1D[1]", force=True,
         )
-        result = f"{twist_add}.output"
+        result = f"{twist_add}.output1D"
 
     distribution_attr = (
         f"{control_transform}.twist_distribution"
@@ -916,18 +919,19 @@ def _create_translation_result(
     # ---------------------------------------------------------
 
     translate_mult = cmds.createNode(
-        "multDoubleLinear",
+        "multiplyDivide",
         name=f"{twist_joint}_translate{axis}_mult",
     )
+    cmds.setAttr(f"{translate_mult}.operation", 1)
 
     cmds.connectAttr(
         f"{delta}.output1D",
-        f"{translate_mult}.input1",
+        f"{translate_mult}.input1X",
         force=True,
     )
 
     cmds.setAttr(
-        f"{translate_mult}.input2",
+        f"{translate_mult}.input2X",
         weight,
     )
 
@@ -936,23 +940,24 @@ def _create_translation_result(
     # ---------------------------------------------------------
 
     result = cmds.createNode(
-        "addDoubleLinear",
+        "plusMinusAverage",
         name=f"{twist_joint}_translate{axis}_add",
     )
+    cmds.setAttr(f"{result}.operation", 1)
 
     cmds.setAttr(
-        f"{result}.input1",
+        f"{result}.input1D[0]",
         rest_twist,
     )
 
     cmds.connectAttr(
-        f"{translate_mult}.output",
-        f"{result}.input2",
+        f"{translate_mult}.outputX",
+        f"{result}.input1D[1]",
         force=True,
     )
 
     automatic_output = (
-        f"{result}.output"
+        f"{result}.output1D"
     )
 
     # ---------------------------------------------------------
@@ -971,39 +976,41 @@ def _create_translation_result(
     )
 
     control_mult = cmds.createNode(
-        "multDoubleLinear",
+        "multiplyDivide",
         name=f"{twist_joint}_control_translate{axis}_mult",
     )
+    cmds.setAttr(f"{control_mult}.operation", 1)
 
     cmds.connectAttr(
         f"{control_transform}.translate{axis}",
-        f"{control_mult}.input1",
+        f"{control_mult}.input1X",
         force=True,
     )
 
     cmds.setAttr(
-        f"{control_mult}.input2",
+        f"{control_mult}.input2X",
         control_weight,
     )
 
     control_add = cmds.createNode(
-        "addDoubleLinear",
+        "plusMinusAverage",
         name=f"{twist_joint}_control_translate{axis}_add",
     )
+    cmds.setAttr(f"{control_add}.operation", 1)
 
     cmds.connectAttr(
         automatic_output,
-        f"{control_add}.input1",
+        f"{control_add}.input1D[0]",
         force=True,
     )
 
     cmds.connectAttr(
-        f"{control_mult}.output",
-        f"{control_add}.input2",
+        f"{control_mult}.outputX",
+        f"{control_add}.input1D[1]",
         force=True,
     )
 
-    return f"{control_add}.output"
+    return f"{control_add}.output1D"
 
 
 def _connect_primary_translation_clamp(
@@ -1095,34 +1102,36 @@ def _connect_primary_translation_clamp(
     remaining_weight = 1.0 - weight
 
     end_positive = cmds.createNode(
-        "addDoubleLinear",
+        "plusMinusAverage",
         name=f"{twist_joint}_translate{primary_axis}_endPositive",
     )
+    cmds.setAttr(f"{end_positive}.operation", 1)
 
     cmds.connectAttr(
         end_attr,
-        f"{end_positive}.input1",
+        f"{end_positive}.input1D[0]",
         force=True,
     )
 
     cmds.setAttr(
-        f"{end_positive}.input2",
+        f"{end_positive}.input1D[1]",
         -remaining_weight,
     )
 
     end_negative = cmds.createNode(
-        "addDoubleLinear",
+        "plusMinusAverage",
         name=f"{twist_joint}_translate{primary_axis}_endNegative",
     )
+    cmds.setAttr(f"{end_negative}.operation", 1)
 
     cmds.connectAttr(
         end_attr,
-        f"{end_negative}.input1",
+        f"{end_negative}.input1D[0]",
         force=True,
     )
 
     cmds.setAttr(
-        f"{end_negative}.input2",
+        f"{end_negative}.input1D[1]",
         remaining_weight,
     )
 
@@ -1148,13 +1157,13 @@ def _connect_primary_translation_clamp(
     )
 
     cmds.connectAttr(
-        f"{end_positive}.output",
+        f"{end_positive}.output1D",
         f"{end_boundary}.colorIfTrueR",
         force=True,
     )
 
     cmds.connectAttr(
-        f"{end_negative}.output",
+        f"{end_negative}.output1D",
         f"{end_boundary}.colorIfFalseR",
         force=True,
     )
@@ -1434,42 +1443,44 @@ def _drive_twist_translation(
         if axis == primary_axis:
 
             control_mult = cmds.createNode(
-                "multDoubleLinear",
+                "multiplyDivide",
                 name=f"{twist_joint}_control_translate{axis}_mult",
             )
+            cmds.setAttr(f"{control_mult}.operation", 1)
 
             cmds.connectAttr(
                 f"{control_transform}.translate{axis}",
-                f"{control_mult}.input1",
+                f"{control_mult}.input1X",
                 force=True,
             )
 
             side = get_side(twist_joint)
 
             cmds.setAttr(
-                f"{control_mult}.input2",
+                f"{control_mult}.input2X",
                 -control_weight if side == "R" else control_weight ,
             )
 
             add = cmds.createNode(
-                "addDoubleLinear",
+                "plusMinusAverage",
                 name=f"{twist_joint}_control_translate{axis}_add",
             )
+            cmds.setAttr(f"{add}.operation", 1)
 
             cmds.connectAttr(
                 f"{decompose}.outputTranslate{axis}",
-                f"{add}.input1",
+                f"{add}.input1D[0]",
                 force=True,
             )
 
             cmds.connectAttr(
-                f"{control_mult}.output",
-                f"{add}.input2",
+                f"{control_mult}.outputX",
+                f"{add}.input1D[1]",
                 force=True,
             )
 
             cmds.connectAttr(
-                f"{add}.output",
+                f"{add}.output1D",
                 f"{twist_joint}.translate{axis}",
                 force=True,
             )

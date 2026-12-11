@@ -51,8 +51,8 @@ class Brow:
 
     def __init__(
         self,
-        interpolate_guide:GuideInfo | None,
         guides:GuideInfo,
+        interpolate_guide:GuideInfo | None=None,
         part: str = "brow",
         side: str = "M",
         parent: str = "components",

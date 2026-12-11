@@ -45,7 +45,7 @@ class cannon_guide_config:
     teeth:list[GuideInfo]
     tongue:GuideInfo
 
-    brow:list[GuideInfo]
+    brow:dict[str,GuideInfo]
     cheek:dict[str, list[GuideInfo]]
 
     eye:dict[str,dict[str,GuideInfo]]
@@ -96,6 +96,7 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
     cheek = {}
     ear = {}
     eye = {}
+    brow = {}
     
     hip_correctives = {}
     knee_correctives = {}
@@ -148,6 +149,7 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
 
         mouth[f'{side}_mouth'] = read_guide(f'lip_{side}_guide')
         mouth[f'{side}_path'] = read_guide(f'mouth_path_{side}_guide')
+        brow[side] = read_guide(f'brow_{side}_guide')
         #cheek[f'{side}'] = [read_guide(f'cheek_puff_{side}_guide'), read_guide(f'cheek_bone_{side}_guide')]
         eye[side] = {
                     "center": read_guide(f"eye_center_{side}_guide"),
@@ -200,7 +202,6 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
     #teeth = [read_guide('teeth_upper_L_guide'),read_guide('teeth_upper_R_guide'), read_guide('teeth_lower_L_guide'), read_guide('teeth_lower_R_guide') ]
     tongue = read_guide('tongue_M_guide')
 
-    brow = [read_guide('brow_L_guide'), ]#read_guide('brow_R_guide')]
 
     #geo temp logic, need to decide later how this will work
     primary_mesh = 'Bill_UBM_low'
@@ -414,7 +415,7 @@ def build(rig_name:str, config:rig_config):
         #tongueinfo = tongue.build()
 
         for side in ["L", "R"]:
-            brow = modules.Brow(rig_size=canon.scene_size, side=side, parent=canon.rig, joint_parent=faceinfo.top_joint, guides=[guides.brow[0]], control_space=[faceinfo.top_control], )
+            brow = modules.Brow(rig_size=canon.scene_size, side=side, parent=canon.rig, joint_parent=faceinfo.top_joint, guides=guides.brow[side], control_space=[faceinfo.top_control], )
             browinfo = brow.build()
 
             #cheek = modules.Cheek(rig_size=canon.scene_size, side=side, parent=canon.rig, joint_parent=faceinfo.mid_joint, guides=guides.cheek[side], puff_space=[faceinfo.lower_control], cheekbone_space=[faceinfo.upper_control], driver=jawinfo.jaw, head_space=headinfo.control)

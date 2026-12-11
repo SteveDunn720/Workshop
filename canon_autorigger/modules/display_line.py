@@ -70,7 +70,7 @@ def create_connection_curve(
         )
 
         point_matrix = cmds.createNode(
-            "pointMatrixMult",
+            "pointMatrixMultDL",
             name=f"{name}_{index:02d}_pmm",
         )
 
