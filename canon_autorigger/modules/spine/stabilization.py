@@ -224,6 +224,12 @@ def limit_soft_offset(
     max_distance: float,
 ) -> str:
 
+    epsilon =  0.001
+
+    # -----------------------------------
+    # Measure offset length
+    # -----------------------------------
+
     distance = cmds.createNode(
         "distanceBetween",
         name=f"{name}_offsetLength_DIST",
@@ -234,61 +240,75 @@ def limit_soft_offset(
         f"{distance}.point2",
     )
 
-    # Avoid division by zero.
+    # -----------------------------------
+    # Protect denominator
+    # -----------------------------------
+
     safe_distance = cmds.createNode(
-        "condition",
-        name=f"{name}_safeDistance_COND",
+        "clamp",
+        name=f"{name}_safeDistance_CLAMP",
     )
 
-    cmds.setAttr(
-        f"{safe_distance}.operation", 2
-    )
+    cmds.setAttr(f"{safe_distance}.minR", epsilon)
+    cmds.setAttr(f"{safe_distance}.maxR", 1.0e30)
 
     cmds.connectAttr(
         f"{distance}.distance",
-        f"{safe_distance}.firstTerm",
+        f"{safe_distance}.inputR",
     )
 
+    # -----------------------------------
+    # Calculate limit ratio
+    # -----------------------------------
+
+    ratio = cmds.createNode(
+        "multiplyDivide",
+        name=f"{name}_limitRatio_MD",
+    )
+
+    # Explicitly use multiplication during setup.
+    cmds.setAttr(f"{ratio}.operation", 1)
+
+    # Initialize every denominator independently.
+    for axis in "XYZ":
+        cmds.setAttr(f"{ratio}.input2{axis}", 1.0)
+        cmds.setAttr(f"{ratio}.input1{axis}", 0.0)
+
     cmds.setAttr(
-        f"{safe_distance}.secondTerm",
-        0.000001,
+        f"{ratio}.input1X",
+        max_distance,
     )
 
     cmds.connectAttr(
-        f"{distance}.distance",
-        f"{safe_distance}.colorIfTrueR",
+        f"{safe_distance}.outputR",
+        f"{ratio}.input2X",
     )
 
-    cmds.setAttr(
-        f"{safe_distance}.colorIfFalseR",
-        0.000001,
-    )
+    # Evaluate the denominator before enabling division.
+    cmds.getAttr(f"{ratio}.input2X")
 
-    ratio = MultiplyDivideNode.create(
-        name=f"{name}_limitRatio_MD"
-    )
+    cmds.setAttr(f"{ratio}.operation", 2)
 
-    ratio.input2.set((1.0, 1.0, 1.0))
-
-    ratio.input1.x.set(max_distance)
-
-    ratio.input2.x.connect_from(
-        f"{safe_distance}.outColorR"
-    )
-
-    cmds.setAttr(f"{ratio.name}.operation", 2)
+    # -----------------------------------
+    # Clamp ratio between zero and one
+    # -----------------------------------
 
     clamp = cmds.createNode(
         "clamp",
         name=f"{name}_limit_CLAMP",
     )
 
-    cmds.setAttr(f"{clamp}.minR", 0)
-    cmds.setAttr(f"{clamp}.maxR", 1)
+    cmds.setAttr(f"{clamp}.minR", 0.0)
+    cmds.setAttr(f"{clamp}.maxR", 1.0)
 
-    ratio.output.x.connect_to(
-        f"{clamp}.inputR"
+    cmds.connectAttr(
+        f"{ratio}.outputX",
+        f"{clamp}.inputR",
     )
+
+    # -----------------------------------
+    # Apply limited offset
+    # -----------------------------------
 
     mult = MultiplyDivideNode.create(
         name=f"{name}_limitedOffset_MD"
