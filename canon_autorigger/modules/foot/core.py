@@ -68,7 +68,8 @@ class Foot:
         piv_shape:str = 'sphere',
         ik_offset_shape: str = "triangle",
         ik_offset_position: tuple[float, float, float] = (0.0, 0.0, -0.4),
-        quad_leg_input:bool=False
+        quad_leg_input:bool=False,
+        _ik_offset:bool=False,
 
         
 
@@ -100,6 +101,7 @@ class Foot:
         self.ik_offset_shape =ik_offset_shape
         self.ik_offset_position = ik_offset_position
         self.quad_leg_input =  quad_leg_input
+        self._ik_offset = True if quad_leg_input else _ik_offset
 
     # -------------------
     # Build steps
@@ -449,20 +451,22 @@ class Foot:
         
         ctrl_par = self.ik_control_grp
 
-        self.ik_offset = create_control(
-            name=f'IK_{self.guides[0].descriptor}_offset', 
-            parent=ctrl_par,
-            transform=self.guides[0].name, 
-            size=self.rig_size * self.ik_foot_size / 2,
-            control_shape=self.ik_offset_shape, 
-            direction="y",
-            color_type=self.main_control_color,
-            shape_position_offset=tuple(value * self.rig_size for value in self.ik_offset_position),
-        )
+        if self._ik_offset:
+
+            self.ik_offset = create_control(
+                name=f'IK_{self.guides[0].descriptor}_offset', 
+                parent=ctrl_par,
+                transform=self.guides[0].name, 
+                size=self.rig_size * self.ik_foot_size / 2,
+                control_shape=self.ik_offset_shape, 
+                direction="y",
+                color_type=self.main_control_color,
+                shape_position_offset=tuple(value * self.rig_size for value in self.ik_offset_position),
+            )
 
         self.ik_foot = create_control(
                 name=f'IK_{self.guides[0].descriptor}_main',
-                parent=self.ik_offset.ctrl,
+                parent=self.ik_offset.ctrl if self._ik_offset else ctrl_par,
                 transform=self.guides[0].name,
                 size=self.rig_size * self.ik_foot_size,
                 control_shape=self.ik_foot_shape,
@@ -471,10 +475,12 @@ class Foot:
                 shape_position_offset=(0, -ground_offset, self.rig_size/10),
                 shape_rotation_offset=self.ik_foot_twist
             )
+
+        lead_foot = self.ik_offset if self._ik_offset else self.ik_foot
         for axis in ['X', 'Y', 'Z']:
-            set_attribute(f'{self.ik_offset.top}.rotate{axis}', 0)
+            set_attribute(f'{lead_foot.top}.rotate{axis}', 0)
         if self.side == 'R':
-            set_attribute(f'{self.ik_offset.top}.rotateY', 180)
+            set_attribute(f'{lead_foot.top}.rotateY', 180)
         self.front_piv = create_control(
                 name=f'IK_{self.piv_guides[0].descriptor}_piv',
                 parent=self.ik_foot.ctrl,
@@ -494,7 +500,7 @@ class Foot:
                 color_type=self.main_control_color, 
             )
 
-        module_space(space_list=self.ik_control_space, control=self.ik_offset) #control=self.ik_foot
+        module_space(space_list=self.ik_control_space, control=lead_foot) #control=self.ik_foot
         self.ik_controls.append(self.ik_foot)
         self.controls.append(self.ik_foot)
         self.ik_toes = create_control(
