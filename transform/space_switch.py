@@ -17,6 +17,11 @@ def _transform(node: str) -> str:
         raise ValueError(f"Expected one transform for {node!r}; found {matches}.")
     return matches[0]
 
+def _constraint_driver_name(node: str) -> str:
+    """Return the shortest unique Maya name for a constraint driver."""
+    node = _transform(node)
+    return cmds.ls(node, long=False)[0]
+
 
 def _label(parent: str, label: str | None) -> str:
     value = label if label is not None else parent.rsplit("|", 1)[-1].replace(":", "_")
@@ -60,10 +65,17 @@ class SpaceSwitch:
         return self.parents.index(_transform(parent))
 
     def _weight(self, parent: str) -> str:
+        """Resolve the constraint weight regardless of DAG path spelling."""
+
+        parent = _transform(parent)
+
         for driver, plug in self.constraint.weights.items():
             if _transform(driver) == parent:
                 return plug
-        raise ValueError(f"No constraint weight for {parent!r}")
+
+        raise ValueError(
+            f"No constraint weight for {parent!r}"
+        )
 
     def _create_option(self, parent: str, label: str, index: int) -> SpaceOption:
         name = self.target_transform.rsplit("|", 1)[-1]
@@ -83,15 +95,41 @@ class SpaceSwitch:
         """Select a space; does not compensate for a pose change."""
         cmds.setAttr(self.attribute, self._index(parent))
 
-    def add_parent(self, parent: str, label: str | None = None) -> None:
+    def add_parent(
+        self,
+        parent: str,
+        label: str | None = None,
+        maintain_offset: bool = True,
+    ) -> None:
         """Append an option without changing existing enum indices."""
+
         parent = _transform(parent)
         label = _label(parent, label)
+
         if parent in self.parents or label in self.labels:
-            raise ValueError(f"Duplicate parent or label: {parent!r}, {label!r}")
+            raise ValueError(
+                f"Duplicate parent or label: {parent!r}, {label!r}"
+            )
+
         _validate_parent(self.target_transform, parent)
-        self.constraint.add_driver(parent, weight=0.0, maintain_offset=True)
-        self._options.append(self._create_option(parent, label, len(self._options)))
+
+        cmds.parentConstraint(
+            parent,
+            self.target_transform,
+            maintainOffset=maintain_offset,
+            weight=0.0,
+        )
+
+        self.constraint.refresh()
+
+        self._options.append(
+            self._create_option(
+                parent,
+                label,
+                len(self._options),
+            )
+        )
+
         self._sync_enum()
 
     def remove_parent(self, parent: str, fallback: str | None = None) -> None:
@@ -137,6 +175,7 @@ def create_space_switch(
     *,
     labels: Sequence[str] | None = None,
     default_space: int = 0,
+    maintain_offset: bool = True,
 ) -> SpaceSwitch:
     """Create an editable, one-hot parent space switch."""
     target = _transform(target_transform)
@@ -158,7 +197,13 @@ def create_space_switch(
     if cmds.attributeQuery(attribute_name, node=control, exists=True):
         raise ValueError(f"Attribute already exists: {control}.{attribute_name}")
     cmds.addAttr(control, longName=attribute_name, attributeType="enum", enumName=":".join(names), defaultValue=default_space, keyable=True)
-    result = constraint(drivers=parents, driven=target, constraint_type="parent", maintain_offset=True, name=f"{target.rsplit('|', 1)[-1]}_spaceSwitch_PC")
+    result = constraint(
+        drivers=parents,
+        driven=target,
+        constraint_type="parent",
+        name=f"{target.rsplit('|', 1)[-1]}_spaceSwitch_PC",
+        maintain_offset=maintain_offset,
+    )
     if not isinstance(result, ParentConstraint):
         raise TypeError("Expected a ParentConstraint wrapper.")
     switch = SpaceSwitch(target, control, attribute_name, result)

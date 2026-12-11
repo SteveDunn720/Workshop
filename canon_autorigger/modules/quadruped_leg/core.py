@@ -8,6 +8,7 @@ from Workshop.transform.utils import create_transform
 from Workshop.control.core import Control
 from Workshop.transform.constraint import constraint
 from Workshop.maya_api.attribute_utils import set_attribute
+from Workshop.transform.space_switch import SpaceSwitch
 
 
 from ..display_line import create_connection_curve
@@ -65,6 +66,8 @@ class moudle_info:
 
     auto_pv_driven: str | None
     swing: str
+
+    huck_space:SpaceSwitch
 
 
 class Quadruped_Leg:
@@ -216,6 +219,7 @@ class Quadruped_Leg:
         twist_joints: bool = True,
         ik_bone: bool = False,
         ik_bone_offset: float = 1/50,
+        
 
 
     ):
@@ -528,7 +532,7 @@ class Quadruped_Leg:
             color_type=self.main_control_color,
         )
 
-        module_space(space_list=[self.ik_end_ctrl.ctrl], control=self.ik_mid_ctrl)
+        huck_space = module_space(space_list=[self.ik_end_ctrl.ctrl], control=self.ik_mid_ctrl)
 
         constraint(
             drivers=[self.ik_mid_ctrl.ctrl],
@@ -859,6 +863,8 @@ class Quadruped_Leg:
 
             auto_pv_driven=pv_driven,
             swing=self.swing_joint,
+
+            huck_space=huck_space
         )
 
         return self.info
