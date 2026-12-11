@@ -7,7 +7,7 @@ from Workshop.maya_api.node import BlendMatrixNode, MultMatrixNode, MultiplyDivi
 from Workshop.tag.core import lock_tag
 from Workshop.control.core import Control
 from Workshop.transform.utils import create_transform
-from Workshop.transform.utils import create_space_switch
+from Workshop.transform.space_switch import create_space_switch, SpaceSwitch
 from Workshop.tag.core import obj_vis_tag
 from Workshop.joint import create_joint
 from Workshop.maya_api.attribute_utils import connect_attributes
@@ -52,13 +52,12 @@ def module_prep(part: str, side: str, parent: str, fkik:bool=False, gut:bool=Tru
     
     return prep
 
-def module_space(space_list:list, control:Control):
+def module_space(space_list:list, control:Control)-> SpaceSwitch:
     if len(space_list) == 0:
         pass
-    elif len(space_list) == 1:
-        cmds.parentConstraint(space_list[0], control.top, maintainOffset=True)
     else:
-        create_space_switch(target_transform=control.top, parents=space_list, target_control=control.ctrl)
+        space_switch = create_space_switch(target_transform=control.top, parents=space_list, target_control=control.ctrl)
+    return space_switch
 
 
 def fkik_switch(controls:list|None, node_attr:str, descriptor:str, fk_grp:str, ik_grp:str, fk_joints:list, ik_joints:list, switch_joints:list, connect_switch_attr:str | None = None,):

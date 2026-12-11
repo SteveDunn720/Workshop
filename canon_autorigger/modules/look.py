@@ -1,8 +1,10 @@
 
 from Workshop.control import create_control
-from Workshop.transform.utils import create_space_switch, get_position
+from Workshop.transform.utils import get_position
 from Workshop.guide.core import GuideInfo, create_midpoint_guide
 from .module_shared import module_prep
+from Workshop.transform.space_switch import create_space_switch
+
 
 
 class Look:
