@@ -463,3 +463,86 @@ def rotation_blend(name:str, tfrom01:str, tform02:str, attr:bool=False, weight:f
     qte.input_quat.connect_from(qslerp.output_quat)
     qte.input_rotate_order.connect_from(f'{tfrom01}.rotateOrder')
     qte.output_rotate.connect_to(f'{tform02}.rotate')
+
+
+import maya.cmds as cmds
+
+
+def blend_rotation(
+    start: str,
+    end: str,
+    driven: str,
+    weight: float | str = 0.5,
+    name: str | None = None,
+) -> str:
+    """Blend the world-space rotations of two transforms.
+
+    Args:
+        start: First driver transform.
+        end: Second driver transform.
+        driven: Transform receiving the blended rotation.
+        weight: Blend value between 0 and 1, or an attribute plug.
+        name: Optional prefix for the utility nodes.
+
+    Returns:
+        The blendMatrix node.
+    """
+    name = name or driven.rsplit("|", 1)[-1]
+
+    blend = cmds.createNode(
+        "blendMatrix", name=f"{name}_rotation_BLEND"
+    )
+    local = cmds.createNode(
+        "multMatrix", name=f"{name}_rotation_MM"
+    )
+    decomp = cmds.createNode(
+        "decomposeMatrix", name=f"{name}_rotation_DM"
+    )
+
+    # Blend driver matrices.
+    cmds.connectAttr(
+        f"{start}.worldMatrix[0]",
+        f"{blend}.inputMatrix",
+    )
+    cmds.connectAttr(
+        f"{end}.worldMatrix[0]",
+        f"{blend}.target[0].targetMatrix",
+    )
+
+    # Only blend rotation.
+    cmds.setAttr(f"{blend}.target[0].translateWeight", 0)
+    cmds.setAttr(f"{blend}.target[0].scaleWeight", 0)
+    cmds.setAttr(f"{blend}.target[0].shearWeight", 0)
+
+    weight_attr = f"{blend}.target[0].weight"
+
+    if isinstance(weight, str):
+        cmds.connectAttr(weight, weight_attr)
+    else:
+        cmds.setAttr(weight_attr, weight)
+
+    # Convert to the driven transform's local space.
+    cmds.connectAttr(
+        f"{blend}.outputMatrix",
+        f"{local}.matrixIn[0]",
+    )
+    cmds.connectAttr(
+        f"{driven}.parentInverseMatrix[0]",
+        f"{local}.matrixIn[1]",
+    )
+
+    # Extract and apply rotation.
+    cmds.connectAttr(
+        f"{local}.matrixSum",
+        f"{decomp}.inputMatrix",
+    )
+    cmds.connectAttr(
+        f"{driven}.rotateOrder",
+        f"{decomp}.inputRotateOrder",
+    )
+    cmds.connectAttr(
+        f"{decomp}.outputRotate",
+        f"{driven}.rotate",
+    )
+
+    return blend

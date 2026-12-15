@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 import maya.cmds as cmds
 
-from Workshop.transform.utils import create_transform
+from Workshop.transform.utils import create_transform, blend_rotation
 from Workshop.joint import create_joint
 from Workshop.spline.matrix_spline.build import (
     matrix_spline_from_transforms,
@@ -97,6 +97,16 @@ def build_hybrid(
         direction="y",
         color_type=main_color,
     )
+
+    # Blend the orientation of the mid control.
+    blend_rotation(
+        start=hip.ctrl,
+        end=chest,
+        driven=mid.top,
+        weight=0.5,
+        name=f"{part}_{side}_mid",
+    )
+
     mid_input = create_limited_control(
         control=mid,
         follow_driver=chest,
