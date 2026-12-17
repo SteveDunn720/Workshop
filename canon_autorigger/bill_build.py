@@ -297,6 +297,9 @@ def build(rig_name:str, config:rig_config):
 
     tail = modules.Chain(part='tail', rig_size=canon.scene_size, joint_parent=hipinfo.hip_joint, parent=canon.rig, side='M', guides=guides.tail, control_space=[hipinfo.hip_control], split_weights=True)
     tail.build()
+
+    saddle = modules.SurfaceSlide(part='saddle', rig_size=canon.scene_size, joint_parent=hipinfo.hip_joint, parent=canon.rig, side='M', front_driver=spineinfo.bind_joints[3], end_driver=spineinfo.bind_joints[0])
+    saddle.build()
      
 
 

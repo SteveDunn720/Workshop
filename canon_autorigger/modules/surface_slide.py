@@ -1,3 +1,4 @@
+from Workshop.maya_api.attribute_utils import create_attribute
 from Workshop.skin.split import tag_for_weight_split
 from Workshop.transform.attachment import create_flexible_attachment, FlexibleAttachment
 from dataclasses import dataclass
@@ -102,6 +103,14 @@ class SurfaceSlide:
             degree=2,
             periodic=False,
         )
+
+        flex_attr = create_attribute(primary_object=self.main_grp, attr_name='flexibility', default=self.default_flex, proxy_objects=[control.ctrl for control in controls],)
+
+        flex.flexibility.connect_from(flex_attr)
+
+        bias_attr = create_attribute(primary_object=self.main_grp, attr_name='bias', default=.5, proxy_objects=[control.ctrl for control in controls], min=0, max=1)
+
+        flex.position_bias.connect_from(bias_attr)
         
         info = module_info(controls=controls, joints=joints, attach=flex)
 
