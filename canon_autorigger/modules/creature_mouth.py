@@ -1172,7 +1172,7 @@ class CreatureMouth:
                             shape_position_offset=(0,self.rig_size/35*v_mod,self.rig_size/90),
                             shape_rotation_offset=(0, 0, 0)
                         )
-                        self.connect_jaw(jaw=self.jaw, control=self.lower_lip, rot_mult=.6, jaw_forward=True, trans_mult=.8)
+                        self.connect_jaw(jaw=self.jaw, control=self.lower_lip, rot_mult=1, jaw_forward=True, trans_mult=.8, y_range=(-90, 90))
 
                 if side == 'L':
 
