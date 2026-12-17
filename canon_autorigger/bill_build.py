@@ -199,7 +199,7 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
     face = [read_guide('upper_head_M_guide'), read_guide('lower_head_M_guide'), read_guide('mid_head_M_guide'), read_guide('top_head_M_guide'), read_guide('jaw_M_guide')]
     jaw = [read_guide('jaw_M_guide'), read_guide('jaw_ee_M_guide'), read_guide('larynx_M_guide')]
 
-    #teeth = [read_guide('teeth_upper_L_guide'),read_guide('teeth_upper_R_guide'), read_guide('teeth_lower_L_guide'), read_guide('teeth_lower_R_guide') ]
+    teeth = [read_guide('teeth_upper_L_guide'),read_guide('teeth_upper_R_guide'), read_guide('teeth_lower_L_guide'), read_guide('teeth_lower_R_guide') ]
     tongue = read_guide('tongue_M_guide')
 
 
@@ -235,7 +235,7 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
         face=face,
         jaw=jaw,
         mouth=mouth,
-        teeth=None,#teeth,
+        teeth=teeth,
         tongue=tongue,
         brow=brow,
         cheek=None,#cheek,
@@ -407,12 +407,12 @@ def build(rig_name:str, config:rig_config):
         #mouth = modules.Mouth(rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=guides.mouth, jaw=jawinfo.jaw,  control_space=[faceinfo.lower_control], muppet=faceinfo.muppet_control, )
         #mouthinfo = mouth.build()
 
-        #arch = modules.Arch(part='maxillary', rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=[guides.teeth[0], guides.teeth[1]], control_space=[faceinfo.muppet_control], driver=faceinfo.muppet_control, divisions = 2)
-        #maxillaryinfo = arch.build()
-        #arch = modules.Arch(part='mandibular', rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=[guides.teeth[2], guides.teeth[3]], control_space=[jawinfo.jaw], driver=jawinfo.jaw, divisions = 2)
-        #mandibularinfo = arch.build()
-        #tongue = modules.Tongue(rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=[guides.tongue], control_space=[jawinfo.jaw])
-        #tongueinfo = tongue.build()
+        arch = modules.Arch(part='maxillary', rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=[guides.teeth[0], guides.teeth[1]], control_space=[faceinfo.muppet_control], driver=faceinfo.muppet_control, divisions = 4)
+        maxillaryinfo = arch.build()
+        arch = modules.Arch(part='mandibular', rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=[guides.teeth[2], guides.teeth[3]], control_space=[jawinfo.jaw], driver=jawinfo.jaw, divisions = 4)
+        mandibularinfo = arch.build()
+        tongue = modules.Tongue(rig_size=canon.scene_size, parent=canon.rig, joint_parent=faceinfo.lower_joint, guides=[guides.tongue], control_space=[jawinfo.jaw])
+        tongueinfo = tongue.build()
 
         for side in ["L", "R"]:
             brow = modules.Brow(rig_size=canon.scene_size, side=side, parent=canon.rig, joint_parent=faceinfo.top_joint, guides=guides.brow[side], control_space=[faceinfo.top_control], )
