@@ -1,0 +1,55 @@
+[project]
+name = "Workshop"
+version = "0.1.0"
+description = "Modular character rigging framework for Autodesk Maya"
+requires-python = ">=3.10"
+dependencies = []
+
+# -----------------------------------------
+# Static type checking
+# -----------------------------------------
+
+[tool.ty.environment]
+extra-paths = [".."]
+python-version = "3.10"
+
+[tool.ty.src]
+exclude = [
+    "**/__pycache__/**",
+    "**/trash/**",
+    "**/.venv/**",
+]
+
+[tool.ty.analysis]
+allowed-unresolved-imports = [
+    "maya.**",
+]
+
+# -----------------------------------------
+# Linting and formatting
+# -----------------------------------------
+
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+
+extend-exclude = [
+    "trash",
+    "__pycache__",
+]
+
+[tool.ruff.lint]
+select = [
+    "E4",
+    "E7",
+    "E9",
+    "F",
+    "I",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["Workshop"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
