@@ -317,7 +317,7 @@ def build(rig_name:str, config:rig_config):
         stirrup = modules.Spline(part='stirrup', side=side, guide=guides.saddle[f'stirrup_{side}'], parent=canon.rig, control_space=[saddle_info.controls[-1]], rig_size=canon.scene_size, joint_parent=saddle_info.joints[-1], control_size=1/30, driver_divisons=3, subdivisons=7)
         stirrupinfo = stirrup.build()
         
-        stirrup_end = modules.Arbit(part='stirrup_end', side=side, parent=canon.rig, guides=[guides.saddle[f'stirrup_end_{side}']], rig_size=canon.scene_size, joint_parent=stirrupinfo.bind_joint[-1], control_space=[stirrupinfo.control[-1].ctrl], control_size=1/20)
+        stirrup_end = modules.Arbit(part='stirrup_end', side=side, parent=canon.rig, guides=[guides.saddle[f'stirrup_end_{side}']], rig_size=canon.scene_size, joint_parent=stirrupinfo.bind_joint[-1], control_space=[stirrupinfo.switch_joint[-1]], control_size=1/20)
         stirrup_end_info = stirrup_end.build()
 
 
