@@ -38,6 +38,11 @@ class Arbit:
             default=1.0,
         ),
         ModuleSetting(
+            name="control_size",
+            setting_type="float",
+            default=0.1,
+        ),
+        ModuleSetting(
             name="control_color",
             setting_type="string",
             default="MISC",
@@ -69,12 +74,13 @@ class Arbit:
         side: str = "M",
         parent: str = "rig",
         control_parent: str | None = None,
-        rig_size: float = 1.0,
+        rig_size: float = 1/10,
         guides: list = [],
         joint_parent:str = 'skel',
         control_space:list = [],
         control_color:str = 'MISC',
-        control_shape:str = 'circle'
+        control_shape:str = 'circle',
+        control_size:float = 1,
 
     ):
         self.part: str = part
@@ -87,6 +93,7 @@ class Arbit:
         self.control_space = control_space
         self.control_color = control_color
         self.control_shape = control_shape
+        self.control_size = control_size
 
 
     @classmethod
@@ -137,7 +144,7 @@ class Arbit:
             name=self.guides[0].descriptor,
             parent=self.control_grp,
             transform=self.guides[0].name,
-            size=self.rig_size,
+            size=self.rig_size * self.control_size,
             control_shape=self.control_shape,
             direction="y",
             color_type=self.control_color

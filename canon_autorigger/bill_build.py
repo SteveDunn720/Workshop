@@ -54,6 +54,7 @@ class cannon_guide_config:
     nose:dict[str,GuideInfo]
 
     tail:list[GuideInfo]
+    saddle:dict[str,GuideInfo]
 
     primary_geo:str
 
@@ -205,7 +206,9 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
     saddle = {}
     saddle['strap'] = read_guide('saddle_strap01_M_guide') #stirrup_L_guide
     saddle['stirrup_L'] = read_guide('stirrup_L_guide')
-    saddle['stirrup_R'] = read_guide('stirrup_R_guide')
+    saddle['stirrup_R'] = read_guide('stirrup_R_guide') #stirrup_end_L_guide
+    saddle['stirrup_end_L'] = read_guide('stirrup_end_L_guide') #stirrup_end_L_guide
+    saddle['stirrup_end_R'] = read_guide('stirrup_end_R_guide') #stirrup_end_L_guide
 
 
     #geo temp logic, need to decide later how this will work
@@ -248,6 +251,7 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
         ears=ears,
         nose=nose,
         tail=tail,
+        saddle=saddle,
 
         primary_geo=primary_mesh,
     )
@@ -304,9 +308,17 @@ def build(rig_name:str, config:rig_config):
     tail.build()
 
     saddle = modules.SurfaceSlide(part='saddle', rig_size=canon.scene_size, joint_parent=hipinfo.hip_joint, parent=canon.rig, side='M', front_driver=spineinfo.bind_joints[3], end_driver=spineinfo.bind_joints[0])
-    saddle.build()
-     
+    saddle_info = saddle.build()
 
+    saddle_strap = modules.MatrixSpline(part='saddle_strap', side='M', parent=canon.rig, rig_size=canon.scene_size, guides=[guides.saddle['strap']], joint_parent=saddle_info.joints[1], control_space=[saddle_info.controls[1].ctrl,  spineinfo.switch_joints[-3], spineinfo.switch_joints[-2], spineinfo.switch_joints[-3], saddle_info.controls[1].ctrl], driver_count=5, divisions=11, control_size_multiplier=1/30, control_shape='sphere')
+    strap_info = saddle_strap.build()
+
+    for side in ['L', 'R']:
+        stirrup = modules.Spline(part='stirrup', side=side, guide=guides.saddle[f'stirrup_{side}'], parent=canon.rig, control_space=[saddle_info.controls[-1]], rig_size=canon.scene_size, joint_parent=saddle_info.joints[-1], control_size=1/30, driver_divisons=3, subdivisons=7)
+        stirrupinfo = stirrup.build()
+        
+        stirrup_end = modules.Arbit(part='stirrup_end', side=side, parent=canon.rig, guides=[guides.saddle[f'stirrup_end_{side}']], rig_size=canon.scene_size, joint_parent=stirrupinfo.bind_joint[-1], control_space=[stirrupinfo.control[-1].ctrl], control_size=1/20)
+        stirrup_end_info = stirrup_end.build()
 
 
     ##side modules

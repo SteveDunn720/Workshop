@@ -1,3 +1,4 @@
+from Workshop.skin.split import tag_for_weight_split
 from Workshop.canon_autorigger.modules.ik import create_IK_spline, build_spline_controls
 from dataclasses import dataclass
 
@@ -46,7 +47,7 @@ class Spline:
         self.parent: str = parent
         self.control_parent: str | None = control_parent
         self.rig_size: float = rig_size
-        self.guide = guide
+        self.guide: GuideInfo = guide
         self.joint_parent = joint_parent
         self.control_space = control_space
         self.control_color = control_color
@@ -108,10 +109,17 @@ class Spline:
             switch_par=switch_jnt
             bind_par=bind_jnt
 
-        spline = create_IK_spline(name=f'{self.part}_{self.side}_spline', start_joint=switch_jnt[0], end_joint=switch_jnt[-1], cv_count=self.driver_divisons, curve_parent=self.guts)
-        
+        spline = create_IK_spline(name=f'{self.part}_{self.side}_spline', start_joint=switch_joints[0], end_joint=switch_joints[-1], cv_count=self.driver_divisons, curve_parent=self.guts, curve=self.guide.name, duplicate_curve=True, simplify_curve=True)
+        cmds.parent(spline.handle, self.guts)
         controls = build_spline_controls(name=f'{self.part}_{self.side}', ik=spline, parent=self.control_grp, guts=self.guts, control_space=self.control_space, control_size=self.rig_size * self.control_size)
         control_list = controls.controls
+
+        tag_for_weight_split(
+            influence=bind_joints[0],
+            split_influences=bind_joints,
+            degree=2,
+            periodic=False,
+        )
 
         info = module_info(control=control_list, switch_joint=switch_joints, bind_joint=bind_joints)
         return info

@@ -33,6 +33,7 @@ from . import look
 from . import quadruped_leg
 from . import creature_mouth
 from . import surface_slide
+from . import spline
 
 from .root import Root
 from .biped_limb import Biped_Limb
@@ -68,6 +69,7 @@ from .look import Look
 from .quadruped_leg import Quadruped_Leg
 from . creature_mouth import CreatureMouth
 from . surface_slide import SurfaceSlide
+from . spline import Spline
 
 
 
@@ -141,6 +143,8 @@ __all__ = [
 "CreatureMouth",
 "surface_slide",
 "SurfaceSlide",
+"spline",
+"Spline",
 ]
 
 MODULE_CLASSES = [
