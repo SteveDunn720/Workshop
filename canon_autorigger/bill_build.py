@@ -202,6 +202,11 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
     teeth = [read_guide('teeth_upper_L_guide'),read_guide('teeth_upper_R_guide'), read_guide('teeth_lower_L_guide'), read_guide('teeth_lower_R_guide') ]
     tongue = read_guide('tongue_M_guide')
 
+    saddle = {}
+    saddle['strap'] = read_guide('saddle_strap01_M_guide') #stirrup_L_guide
+    saddle['stirrup_L'] = read_guide('stirrup_L_guide')
+    saddle['stirrup_R'] = read_guide('stirrup_R_guide')
+
 
     #geo temp logic, need to decide later how this will work
     primary_mesh = 'Bill_UBM_low'
