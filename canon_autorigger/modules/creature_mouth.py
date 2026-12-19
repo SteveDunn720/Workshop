@@ -485,10 +485,17 @@ class CreatureMouth:
 
     ):
 
-        arc_length = cmds.arclen(path_curve)
+        control_min = cmds.getAttr(
+            f"{driver_control.ctrl}.minTransXLimit"
+        )
 
-        control_max = arc_length * (1-reference_percent)  #type:ignore
-        control_min = -arc_length * reference_percent #type:ignore
+        control_max = cmds.getAttr(
+            f"{driver_control.ctrl}.maxTransXLimit"
+        )
+
+        # Prevent degenerate remap input ranges.
+        control_min = min(control_min, -0.000001)
+        control_max = max(control_max, 0.000001)
 
         half_default = path_percent * 0.5
 
@@ -1134,8 +1141,15 @@ class CreatureMouth:
 
             mid_y_follow = f"{driver.ctrl}.mid_y_follow"
             arc_length = cmds.arclen(path)
-            cmds.transformLimits(driver.ctrl, tx=(-arc_length * .4, arc_length * .6),
-                                 etx=(True, True))
+
+            control_min = -arc_length * (corner_percent - corner_min)
+            control_max = arc_length * (corner_max - corner_percent)
+
+            cmds.transformLimits(
+                driver.ctrl,
+                tx=(control_min, control_max),
+                etx=(True, True),
+            )
 
             for vertical in ['upper', 'lower']:
                 true_list = self.upper_controls if vertical == "upper" else self.lower_controls
