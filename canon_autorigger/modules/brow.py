@@ -303,6 +303,11 @@ class Brow:
             cv_transforms=controls,
             parent=self.guts,
             degree=2,
+            stretch=False,
+            twist=False,
+            align_tangent=False,
+            interpolate_rotation=False,
+            interpolate_scale=False,
         )
 
         if self.interpolate_guide:
