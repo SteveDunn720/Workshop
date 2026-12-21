@@ -13,7 +13,12 @@ from Workshop.maya_api.attribute_utils import set_attribute
 from ..display_line import create_connection_curve
 from ..ik import create_IK_rotate_plane, create_IK_single_chain, IK_data
 from ..module_shared import module_prep, module_space, fkik_switch
-from ..twist import create_swing_driver, create_twist
+from ..twist import (
+    create_swing_driver,
+    create_twist,
+    create_limb_offset_drivers,
+    LimbOffsetData,
+)
 from ..correctives.ik_bone import IK_Bone
 
 from .stretch import build_stretchy_ik
@@ -201,6 +206,12 @@ class Biped_Limb:
         twist_joints: bool = True,
         ik_bone: bool = False,
         ik_bone_offset: float = 1/50,
+        secondary_auto_drive: tuple[
+            str,
+            tuple[float, float],
+            str,
+            float,
+        ] | None = None,
 
 
     ):
@@ -229,6 +240,7 @@ class Biped_Limb:
         self.twist_joints = twist_joints
         self.ik_bone = ik_bone
         self.ik_bone_offset = ik_bone_offset
+        self.secondary_auto_drive = secondary_auto_drive
 
 
     @staticmethod
@@ -614,105 +626,74 @@ class Biped_Limb:
             #constraint(drivers=[self.switch_joints[i]], driven=bind_jnt, parent=self.guts, constraint_type="parent")
 
         # --------------------------------------------------
-        # Twist joints
+        # Limb Offset Drivers
+        # --------------------------------------------------
+
+        self.limb_offsets = create_limb_offset_drivers(
+            switch_joints=self.switch_joints,
+            control_parent=self.bend_control_grp,
+            driver_parent=self.guts,
+            rig_size=self.rig_size / 10,
+            primary_axis="Y",
+            hinge_controls=True,
+            secondary_controls=True,
+            secondary_visible=False,
+            control_shape=self.bendy_control_shape,
+            secondary_auto_drive=self.secondary_auto_drive,
+        )
+
+        self.controls.extend(self.limb_offsets.hinge_controls)
+        self.controls.extend(self.limb_offsets.secondary_controls)
+
+        # --------------------------------------------------
+        # Twist Joints
         # --------------------------------------------------
 
         self.twists = []
 
         if self.twist_joints:
 
-            for i in range(len(self.bind_joints) - 1):
+            for i, segment in enumerate(self.limb_offsets.segments):
 
                 twist = create_twist(
-                    start_driver=self.switch_joints[i],
-                    end_driver=self.switch_joints[i + 1],
+                    start_driver=segment.start_driver,
+                    end_driver=segment.end_driver,
 
                     start_joint=self.bind_joints[i],
                     end_joint=self.bind_joints[i + 1],
 
                     twist_count=self.twist_count,
                     primary_axis="Y",
-
                     cst_parent=self.guts,
 
                     mid_control=True,
                     control_parent=self.bend_control_grp,
                     rig_size=self.rig_size / 10,
                     control_shape=self.bendy_control_shape,
+
+                    constrain_endpoints=False,
+                    twist_start_reference=segment.twist_start_reference,
+                    twist_end_reference=segment.twist_end_reference,
                 )
 
                 self.twists.append(twist)
 
-        else:
-
-            # Without twist joints, we still need to
-            # constrain the bind joints to the switch chain.
-
-            for switch_joint, bind_joint in zip(
-                self.switch_joints,
-                self.bind_joints,
-                strict=True,
-            ):
-
-                constraint(
-                    drivers=[switch_joint],
-                    driven=bind_joint,
-                    constraint_type="parent",
-                    maintain_offset=True,
-                    parent=self.guts,
-                )
-
-
         # --------------------------------------------------
-        # IK Bone Correctives
+        # Bind Joint Constraints
         # --------------------------------------------------
 
-        self.ik_bones = []
-
-        if self.ik_bone:
-
-            # Lower half of the limb
-            root_driver = self.switch_joints[1]
-            end_driver = self.switch_joints[2]
-
-            # Shared offset magnitude
-            offset = self.rig_size * self.ik_bone_offset
-
-            # Build positive and negative X bone correctives
-            for direction, sign in [
-                ("positive", 1),
-                ("negative", -1),
-            ]:
-
-                bone = IK_Bone(
-                    part=f"{self.part}_lower_{direction}",
-                    side=self.side,
-
-                    root_driver=root_driver,
-                    end_driver=end_driver,
-
-                    primary_axis="X",
-                    offset=offset * sign,
-
-                    parent=self.main_grp,
-                    control_parent=self.bend_control_grp,
-                    joint_parent=self.bind_joints[1],
-
-                    rig_size=self.rig_size / 30,
-                    control_shape=self.bendy_control_shape,
-                    control_color=self.main_control_color,
-
-                    stretch_default=1.0,
-                    start_at_root=True,
-                    root_offset=0.1,
-                )
-
-                bone_info = bone.build()
-
-                self.ik_bones.append(bone_info)
-
-                # Include corrective controls in module controls.
-                self.controls.append(bone_info.control)
+        for driver, bind_joint in zip(
+            self.limb_offsets.bind_drivers,
+            self.bind_joints,
+            strict=True,
+        ):
+            constraint(
+                drivers=[driver],
+                driven=bind_joint,
+                constraint_type="parent",
+                maintain_offset=True,
+                parent=self.guts,
+            )
 
 
 

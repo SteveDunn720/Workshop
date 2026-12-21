@@ -495,6 +495,8 @@ def create_twist_control(
     control_parent: str | None = None,
     rig_size: float = 1.0,
     control_shape: str = "round_square",
+    reference_start_driver: str | None = None,
+    reference_end_driver: str | None = None,
 ):
     """
     Create a bend/twist control between two drivers.
@@ -519,18 +521,22 @@ def create_twist_control(
 
     primary_axis = _validate_axis(primary_axis)
 
-    descriptor = start_driver.removesuffix("_jnt")
+    # The original switch joint preserves the control's behavior-mirrored
+    # creation space and naming. The offset driver is for live motion only.
+    placement_start = reference_start_driver or start_driver
+    placement_end = reference_end_driver or end_driver
+    descriptor = placement_start.rsplit("|", 1)[-1].removesuffix("_jnt")
 
     # ---------------------------------------------------------
     # Temporary placement transform
     # ---------------------------------------------------------
 
-    midpoint = create_guide_from_position(guide_name=f"{descriptor}_twist_mid", pos=start_driver)
+    midpoint = create_guide_from_position(guide_name=f"{descriptor}_twist_mid", pos=placement_start)
 
 
     # Get the end driver's world position.
     end_position = cmds.xform(
-        end_driver,
+        placement_end,
         query=True,
         worldSpace=True,
         translation=True,
@@ -539,7 +545,7 @@ def create_twist_control(
     # Convert the end position into the start driver's local space.
 
     start_inverse = MMatrix(
-        cmds.getAttr(f"{start_driver}.worldInverseMatrix[0]")
+        cmds.getAttr(f"{placement_start}.worldInverseMatrix[0]")
     )
 
     local_end = MPoint(*end_position) * start_inverse
@@ -1289,6 +1295,7 @@ def _drive_twist_translation(
     weight: float,
     end_rest_translate: dict[str, float] | None = None,
     control=None,
+    world_midpoint_translation: bool = False,
 ):
     """
     Drive a twist joint's position between start_driver and end_driver.
@@ -1440,7 +1447,7 @@ def _drive_twist_translation(
         # KEEP EXISTING BEHAVIOR.
         # -----------------------------------------------------
 
-        if axis == primary_axis:
+        if axis == primary_axis and not world_midpoint_translation:
 
             control_mult = cmds.createNode(
                 "multiplyDivide",
@@ -1625,6 +1632,417 @@ def _drive_twist_translation(
             force=True,
         )
 
+
+# ----------------------------------------------------------------------
+# Post-switch hinge offsets
+# ----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SecondaryOffsetDrive:
+    """Remap an original switch joint's local rotation to an SDK offset.
+
+    Angles are specified in degrees. The first angle maps to zero; the
+    second angle maps to translate_amount in current scene linear units.
+    """
+
+    swing_axis: str
+    swing_range: tuple[float, float]
+    translate_axis: str
+    translate_amount: float
+
+
+def _drive_secondary_offset(
+    source: str,
+    control,
+    settings: SecondaryOffsetDrive,
+) -> str:
+    """Drive the control SDK, leaving manual control translation additive."""
+    from math import radians
+
+    swing_axis = _validate_axis(settings.swing_axis)
+    translate_axis = _validate_axis(settings.translate_axis)
+    angle_start, angle_end = settings.swing_range
+    if angle_start == angle_end:
+        raise ValueError("Secondary offset swing_range must have nonzero width.")
+
+    # Maya's implicit unit conversion uses the current scene angle unit
+    # when connecting an angular channel to a unitless utility input.
+    if cmds.currentUnit(query=True, angle=True).lower().startswith("rad"):
+        angle_start = radians(angle_start)
+        angle_end = radians(angle_end)
+
+    sdk = control.sdk
+
+    if not sdk:
+        ctrl_parent = cmds.listRelatives(
+            control.ctrl,
+            parent=True,
+            fullPath=True,
+        )[0]
+
+        sdk = cmds.createNode(
+            "transform",
+            name=f"{_offset_name(source)}_secondary_auto_sdk",
+            parent=ctrl_parent,
+        )
+
+        cmds.parent(control.ctrl, sdk, relative=True)
+
+    target = f"{sdk}.translate{translate_axis}"
+    if cmds.listConnections(target, source=True, destination=False, plugs=True):
+        raise RuntimeError(f"Secondary offset SDK is already driven: {target}")
+
+    name = _offset_name(source)
+    remap = cmds.createNode("remapValue", name=f"{name}_secondary_auto_RMV")
+    cmds.connectAttr(f"{source}.rotate{swing_axis}", f"{remap}.inputValue")
+
+    # Keep inputMin < inputMax, even for negative/decreasing bend ranges.
+    # Reverse the ramp itself so -120 -> 0 and -150 -> 1.
+    descending = angle_start > angle_end
+    cmds.setAttr(f"{remap}.inputMin", min(angle_start, angle_end))
+    cmds.setAttr(f"{remap}.inputMax", max(angle_start, angle_end))
+    cmds.setAttr(f"{remap}.outputMin", 0.0)
+    cmds.setAttr(f"{remap}.outputMax", 1.0)
+
+    for index, value in enumerate((1.0, 0.0) if descending else (0.0, 1.0)):
+        cmds.setAttr(f"{remap}.value[{index}].value_Position", float(index))
+        cmds.setAttr(f"{remap}.value[{index}].value_FloatValue", value)
+        cmds.setAttr(f"{remap}.value[{index}].value_Interp", 1)
+
+    amount = cmds.createNode("multiplyDivide", name=f"{name}_secondary_auto_MD")
+    cmds.setAttr(f"{amount}.operation", 1)
+    cmds.connectAttr(f"{remap}.outValue", f"{amount}.input1X")
+    cmds.setAttr(f"{amount}.input2X", settings.translate_amount)
+    output = f"{amount}.outputX"
+
+    # The SDK is normally zeroed. Preserve a nonzero original SDK value.
+    rest = cmds.getAttr(target)
+    if abs(rest) > 1e-8:
+        add = cmds.createNode("plusMinusAverage", name=f"{name}_secondary_auto_PMA")
+        cmds.setAttr(f"{add}.operation", 1)
+        cmds.setAttr(f"{add}.input1D[0]", rest)
+        cmds.connectAttr(output, f"{add}.input1D[1]")
+        output = f"{add}.output1D"
+
+    cmds.connectAttr(output, target)
+    return remap
+
+
+@dataclass
+class LimbOffsetSegment:
+    start_driver: str
+    end_driver: str
+    twist_start_reference: str
+    twist_end_reference: str
+
+
+@dataclass
+class LimbOffsetData:
+    segments: list[LimbOffsetSegment]
+    hinge_controls: list[object]
+    secondary_controls: list[object]
+    bind_drivers: list[str]
+
+
+def _offset_name(driver: str) -> str:
+    return driver.rsplit("|", 1)[-1].removesuffix("_jnt")
+
+
+def _make_offset_control(
+    name: str,
+    source: str,
+    parent: str,
+    primary_axis: str,
+    size: float,
+    control_shape: str,
+    follow_source: bool = True,
+):
+    """Create a translation-only control at the original switch joint."""
+    control = create_control(
+        name=name,
+        transform=source,
+        parent=parent,
+        size=size,
+        control_shape=control_shape,
+        direction=primary_axis.lower(),
+    )
+
+    if follow_source:
+        cmds.parentConstraint(source, control.top, maintainOffset=True)
+
+    for attribute in ("rotate", "scale"):
+        for axis in "XYZ":
+            cmds.setAttr(
+                f"{control.ctrl}.{attribute}{axis}",
+                lock=True,
+                keyable=False,
+                channelBox=False,
+            )
+
+    return control
+
+
+def _create_hinge_endpoint(
+    name: str,
+    original: str,
+    position_target: str,
+    parent: str,
+) -> str:
+    """Position follows the offset; orientation follows the original pose."""
+    endpoint = cmds.createNode("transform", name=name, parent=parent)
+    cmds.pointConstraint(position_target, endpoint, maintainOffset=False)
+    cmds.orientConstraint(original, endpoint, maintainOffset=False)
+    return endpoint
+
+
+def _create_aim_frame(
+    name: str,
+    position: str,
+    target: str,
+    up_reference: str,
+    parent: str,
+    aim_vector: tuple[float, float, float],
+    up_vector: tuple[float, float, float],
+) -> str:
+    frame = cmds.createNode("transform", name=name, parent=parent)
+    cmds.pointConstraint(position, frame, maintainOffset=False)
+    cmds.aimConstraint(
+        target,
+        frame,
+        maintainOffset=False,
+        aimVector=aim_vector,
+        upVector=up_vector,
+        worldUpType="objectrotation",
+        worldUpObject=up_reference,
+        worldUpVector=up_vector,
+    )
+    return frame
+
+
+def _create_offset_segment_start(
+    original_start: str,
+    original_end: str,
+    start_position: str,
+    end_position: str,
+    parent: str,
+    primary_axis: str,
+) -> str:
+    """
+    Carry the original switch rotation onto the adjusted segment.
+
+    Compare an unmodified aim frame with the adjusted aim frame. Applying
+    only their difference preserves the original animated orientation
+    (including its axial twist) when the position offsets are zero.
+    """
+    name = _offset_name(original_start)
+    original_end_point = MPoint(
+        *cmds.xform(original_end, query=True, worldSpace=True, translation=True)
+    )
+    original_local_end = original_end_point * MMatrix(
+        cmds.getAttr(f"{original_start}.worldInverseMatrix[0]")
+    )
+
+    axis_index = "XYZ".index(primary_axis)
+    signed_length = (original_local_end.x, original_local_end.y,
+                     original_local_end.z)[axis_index]
+    if abs(signed_length) < 1e-8:
+        raise ValueError(
+            f"{original_start} -> {original_end}: "
+            f"no segment length along local {primary_axis}"
+        )
+
+    sign = 1.0 if signed_length > 0.0 else -1.0
+    aim_vector = tuple(
+        sign if axis == primary_axis else 0.0 for axis in "XYZ"
+    )
+    up_axis = "Y" if primary_axis == "X" else "X"
+    up_vector = tuple(1.0 if axis == up_axis else 0.0 for axis in "XYZ")
+
+    base_aim = _create_aim_frame(
+        name=f"{name}_offset_base_aim",
+        position=original_start,
+        target=original_end,
+        up_reference=original_start,
+        parent=parent,
+        aim_vector=aim_vector,
+        up_vector=up_vector,
+    )
+    offset_aim = _create_aim_frame(
+        name=f"{name}_offset_adjusted_aim",
+        position=start_position,
+        target=end_position,
+        up_reference=original_start,
+        parent=parent,
+        aim_vector=aim_vector,
+        up_vector=up_vector,
+    )
+
+    output = cmds.createNode(
+        "transform",
+        name=f"{name}_offset_start_driver",
+        parent=parent,
+    )
+    matrix = cmds.createNode("multMatrix", name=f"{name}_offset_aim_MM")
+
+    # Maya row-vector matrix order:
+    # original pose -> original aim space -> adjusted aim space -> parent
+    for index, plug in enumerate((
+        f"{original_start}.worldMatrix[0]",
+        f"{base_aim}.worldInverseMatrix[0]",
+        f"{offset_aim}.worldMatrix[0]",
+        f"{parent}.worldInverseMatrix[0]",
+    )):
+        cmds.connectAttr(plug, f"{matrix}.matrixIn[{index}]")
+
+    # The newly created output has identity local TRS. Do not connect its
+    # own parentInverseMatrix here: use its actual parent's world inverse.
+    cmds.connectAttr(f"{matrix}.matrixSum", f"{output}.offsetParentMatrix")
+    return output
+
+
+def create_limb_offset_drivers(
+    switch_joints: list[str],
+    control_parent: str,
+    driver_parent: str,
+    rig_size: float = 1.0,
+    primary_axis: str = "Y",
+    hinge_controls: bool = True,
+    secondary_controls: bool = True,
+    secondary_visible: bool = False,
+    control_shape: str = "round_square",
+    secondary_control_shape: str = "round_square",
+    visibility_attr: str = "secondary_hinge_offsets",
+    secondary_auto_drive: SecondaryOffsetDrive | tuple[str, tuple[float, float], str, float] | None = None,
+) -> LimbOffsetData:
+    """
+    Build post-IK/FK hinge controls for any number of segments.
+
+    Interior joint i:
+        previous segment end = primary hinge position
+        next segment start   = primary + secondary hinge position
+
+    The secondary control never moves the outgoing segment's end.
+    The first and final switch joints are not given hinge controls.
+    An optional secondary_auto_drive applies a rotation-to-translation
+    remap to each interior secondary control independently.
+
+    Major bind joint ownership:
+        an interior bind joint follows the outgoing segment start.
+        See the caller for optional separate incoming-side bind joints
+        if the skin weights need a true discontinuity.
+    """
+    primary_axis = _validate_axis(primary_axis)
+    if len(switch_joints) < 2:
+        raise ValueError("At least two switch joints are required.")
+
+    if len(switch_joints) == 2 or not (hinge_controls or secondary_controls):
+        return LimbOffsetData(
+            segments=[
+                LimbOffsetSegment(a, b, a, b)
+                for a, b in zip(switch_joints, switch_joints[1:])
+            ],
+            hinge_controls=[],
+            secondary_controls=[],
+            bind_drivers=list(switch_joints),
+        )
+
+    if isinstance(secondary_auto_drive, tuple):
+        secondary_auto_drive = SecondaryOffsetDrive(*secondary_auto_drive)
+
+    primary_targets = list(switch_joints)
+    outgoing_targets = list(switch_joints)
+    primary_ctrls = []
+    secondary_ctrls = []
+
+    if secondary_controls:
+        if not cmds.attributeQuery(
+            visibility_attr, node=control_parent, exists=True,
+        ):
+            cmds.addAttr(
+                control_parent,
+                longName=visibility_attr,
+                attributeType="bool",
+                defaultValue=secondary_visible,
+                keyable=False,
+            )
+            cmds.setAttr(
+                f"{control_parent}.{visibility_attr}", channelBox=True
+            )
+        visibility_plug = f"{control_parent}.{visibility_attr}"
+
+    for i, source in enumerate(switch_joints[1:-1], start=1):
+        name = _offset_name(source)
+        primary = None
+        if hinge_controls:
+            primary = _make_offset_control(
+                name=f"{name}_hinge_offset",
+                source=source,
+                parent=control_parent,
+                primary_axis=primary_axis,
+                size=rig_size,
+                control_shape=control_shape,
+            )
+            primary_ctrls.append(primary)
+            primary_targets[i] = primary.ctrl
+            outgoing_targets[i] = primary.ctrl
+
+        if secondary_controls:
+            secondary = _make_offset_control(
+                name=f"{name}_secondary_offset",
+                source=source,
+                parent=primary.ctrl if primary else control_parent,
+                primary_axis=primary_axis,
+                size=rig_size * 0.65,
+                control_shape=secondary_control_shape,
+                follow_source=primary is None,
+            )
+            cmds.connectAttr(visibility_plug, f"{secondary.top}.visibility")
+
+            if secondary_auto_drive is not None:
+                _drive_secondary_offset(source, secondary, secondary_auto_drive)
+
+            secondary_ctrls.append(secondary)
+            outgoing_targets[i] = secondary.ctrl
+
+    incoming_drivers = list(switch_joints)
+    for i, source in enumerate(switch_joints[1:-1], start=1):
+        incoming_drivers[i] = _create_hinge_endpoint(
+            name=f"{_offset_name(source)}_incoming_driver",
+            original=source,
+            position_target=primary_targets[i],
+            parent=driver_parent,
+        )
+
+    segments = []
+    for i, (original_start, original_end) in enumerate(
+        zip(switch_joints, switch_joints[1:])
+    ):
+        end_driver = incoming_drivers[i + 1]
+        start_driver = _create_offset_segment_start(
+            original_start=original_start,
+            original_end=original_end,
+            start_position=outgoing_targets[i],
+            end_position=end_driver,
+            parent=driver_parent,
+            primary_axis=primary_axis,
+        )
+        segments.append(LimbOffsetSegment(
+            start_driver=start_driver,
+            end_driver=end_driver,
+            twist_start_reference=original_start,
+            twist_end_reference=original_end,
+        ))
+
+    return LimbOffsetData(
+        segments=segments,
+        hinge_controls=primary_ctrls,
+        secondary_controls=secondary_ctrls,
+        bind_drivers=[segment.start_driver for segment in segments]
+        + [switch_joints[-1]],
+    )
+
+
 # ----------------------------------------------------------------------
 # Driving
 # ----------------------------------------------------------------------
@@ -1642,6 +2060,8 @@ def drive_twist_joints(
     start_at_root: bool = False,
     root_offset: float = 0.1,
     constrain_endpoints: bool = True,
+    twist_start_reference: str | None = None,
+    twist_end_reference: str | None = None,
 ):
     """
     Drive a deformation twist segment from a switch-joint segment.
@@ -1709,14 +2129,16 @@ def drive_twist_joints(
         twist_joints
     )
 
+    # Extract twist from the original switch hierarchy, not the offset
+    # aim frames, so existing parent-relative root twist is preserved.
     twist_source = _extract_segment_twist(
-        start_driver=start_driver,
-        end_driver=end_driver,
+        start_driver=twist_start_reference or start_driver,
+        end_driver=twist_end_reference or end_driver,
         primary_axis=primary_axis,
     )
 
     root_twist_source = _extract_root_twist(
-        start_driver=start_driver,
+        start_driver=twist_start_reference or start_driver,
         primary_axis=primary_axis,
     )
 
@@ -1747,7 +2169,7 @@ def drive_twist_joints(
         )
 
         # Correct mirrored end-driver twist.
-        side = get_side(start_driver)
+        side = get_side(twist_start_reference or start_driver)
 
         segment_sign = -root_sign if side == "R" else root_sign
 
@@ -1791,6 +2213,10 @@ def drive_twist_joints(
             primary_axis=primary_axis,
             weight=weight,
             control=control,
+            world_midpoint_translation=(
+                twist_start_reference is not None
+                and twist_start_reference != start_driver
+            ),
         )
 
         # Only switch joints receive procedural connections. The skinned
@@ -1826,6 +2252,8 @@ def create_twist(
     start_at_root: bool = False,
     root_offset: float = 0.1,
     constrain_endpoints: bool = True,
+    twist_start_reference: str | None = None,
+    twist_end_reference: str | None = None,
 
 ) -> TwistData:
     """
@@ -1927,6 +2355,8 @@ def create_twist(
             control_parent=control_parent,
             rig_size=rig_size,
             control_shape=control_shape,
+            reference_start_driver=twist_start_reference,
+            reference_end_driver=twist_end_reference,
         )
 
     # ---------------------------------------------------------
@@ -1945,7 +2375,9 @@ def create_twist(
         control=control,
         start_at_root=start_at_root,
         root_offset=root_offset,
-        constrain_endpoints=constrain_endpoints
+        constrain_endpoints=constrain_endpoints,
+        twist_start_reference=twist_start_reference,
+        twist_end_reference=twist_end_reference,
     )
 
     # ---------------------------------------------------------
