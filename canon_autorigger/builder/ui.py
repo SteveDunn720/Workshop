@@ -144,7 +144,9 @@ class AssetTab(QtWidgets.QWidget):
 
         publish = CollapsibleSection('Publish')
         publish.content.addWidget(_button('Validate Publish', lambda: self.placeholder('Validate Publish')))
-        publish.content.addWidget(_button('Publish Rig', lambda: self.placeholder('Publish Rig')))
+        publish.content.addWidget(
+            _button('Publish Rig', self.publish_rig)
+        )
         outer.addWidget(publish)
         outer.addStretch()
 
@@ -365,6 +367,46 @@ class AssetTab(QtWidgets.QWidget):
                 build(rig_name = self.name, config=settings) 
         else:
             print("Not Set Up")
+    def publish_rig(self):
+        if not self.name:
+            QtWidgets.QMessageBox.warning(
+                self, "Publish Rig", "Please select an asset."
+            )
+            return
+
+        from Workshop.canon_autorigger.build_management.publish import (
+            publish_rig,
+        )
+
+        try:
+            rig_name = assets.validate_name(self.name)
+            result = assets.validate_asset(self.category, rig_name)
+
+            variant = self.variant_combo.currentText().strip()
+
+            if not variant or variant.lower() == "main":
+                variant = None
+            else:
+                variant = assets.validate_name(variant)
+
+            directory = config.publish_root(self.category)
+            directory.mkdir(parents=True, exist_ok=True)
+            directory.mkdir(parents=True, exist_ok=True)
+
+            publish_rig(
+                rig_name=rig_name,
+                directory=directory,
+                variant=variant,
+            )
+
+            self.status.setText(
+                f"Published {rig_name} ({variant or 'main'})"
+            )
+
+        except Exception as exc:
+            QtWidgets.QMessageBox.critical(
+                self, "Publish Failed", str(exc)
+            )
 
     def placeholder(self, action: str):
         print(f'[Workshop Builder] {self.category} / {self.name} / {self.variant_combo.currentText()} : {action} (placeholder)')

@@ -21,6 +21,20 @@ MAYA_FILE_EXTENSIONS = ('.ma', '.mb')
 
 SNAPSHOT_UTILS_MODULE = 'Workshop.snapshots.camera_core'
 
+RIG_PUBLISH_DIRECTORY = (
+    r'C:\Users\sldun\Documents\maya\projects\rig_publish'
+)
+
+PUBLISH_CATEGORIES = {
+    'Characters': 'character',
+    'Props': 'prop',
+    'Vehicles': 'vehicle',
+}
+
+
+def publish_root(category: str) -> Path:
+    return Path(RIG_PUBLISH_DIRECTORY) / PUBLISH_CATEGORIES[category]
+
 
 def category_root(category: str) -> Path:
     return Path(RIG_BUILD_DIRECTORY) / ASSET_CATEGORIES[category]
