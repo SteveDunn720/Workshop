@@ -6,10 +6,10 @@ import maya.cmds as cmds
 from Workshop.control import create_control
 from Workshop.transform.utils import get_position, match_transform, convert_to_matrix
 from Workshop.joint import create_joint
-from Workshop.maya_api.node import ConditionNode, DistanceBetweenNode, MultiplyDivideNode, ReverseNode
+from Workshop.maya_api.node import ConditionNode, DistanceBetweenNode, MultiplyDivideNode, ReverseNode, RemapValueNode
 from Workshop.guide.core import GuideInfo
 from Workshop.transform.constraint import constraint
-from Workshop.maya_api.attribute_utils import add_proxy, connect_attributes, set_attribute
+from Workshop.maya_api.attribute_utils import add_proxy, connect_attributes, set_attribute, create_attribute
 
 from ..ik import auto_pv_space, create_IK_single_chain
 from ..module_shared import fkik_switch, module_prep, module_space
@@ -70,9 +70,8 @@ class Foot:
         ik_offset_position: tuple[float, float, float] = (0.0, 0.0, -0.4),
         quad_leg_input:bool=False,
         _ik_offset:bool=False,
-
-        
-
+        default_roll_angle:float=70,
+        huck_auto_roll = 1/2,
     ):
         self.part: str = part
         self.side: str = side
@@ -102,6 +101,8 @@ class Foot:
         self.ik_offset_position = ik_offset_position
         self.quad_leg_input =  quad_leg_input
         self._ik_offset = True if quad_leg_input else _ik_offset
+        self.default_roll_angle = default_roll_angle
+        self.huck_auto_roll = huck_auto_roll
 
     # -------------------
     # Build steps
@@ -531,7 +532,7 @@ class Foot:
         roll_ik = create_IK_single_chain(name=f'{self.part}_{self.side}_roll', start_joint=self.ik_roll_joints[0], end_joint=self.ik_roll_joints[1])
         cmds.parent(roll_ik.handle, self.guts)
 
-        roll = Roll(part='roll', rig_size=self.rig_size, side=self.side, joints= [f'foot_{self.side}', f'ball_{self.side}'], guides=self.feet_guides, control_parent=self.back_piv.ctrl)
+        roll = Roll(part='roll', rig_size=self.rig_size, side=self.side, joints= [f'foot_{self.side}', f'ball_{self.side}'], guides=self.feet_guides, control_parent=self.back_piv.ctrl, default_roll_angle=self.default_roll_angle)
         roll_info = roll.build()
 
         match_transform(transform=roll_info.roll_grp, target_transform=self.feet_guides.og_foot_pos[-2]) #type:ignore
@@ -622,6 +623,19 @@ class Foot:
                 old_parent,
                 fallback=new_parent,
             )
+
+            huck_roll = RemapValueNode.create(name=f'{self.part}_{self.side}_huck_roll_remap')
+            huck_roll.input_value.connect_from(f'{roll_info.roll_ctrl.ctrl}.rotateX')
+            huck_roll.input_max.connect_from(roll_info.roll_max)
+            huck_roll.output_max.set(self.rig_size * self.huck_auto_roll)
+            huck_mult_attr = create_attribute(primary_object=self.leg_info.huck_control.ctrl, attr_name='huck_roll', max=1, min=0, default=1, proxy_objects=[roll_info.roll_ctrl.ctrl])
+            huck_mult = MultiplyDivideNode.create(name=f'{self.part}_{self.side}_huck_roll_MD')
+            huck_mult.input1.x.connect_from(huck_roll.output)
+            huck_mult.input2.x.connect_from(huck_mult_attr)
+            huck_mult.output.x.connect_to(f'{self.leg_info.huck_control.ctrl}.translateZ')
+            cmds.parent(self.leg_info.pv_driven_b_space, self.ik_offset.ctrl)
+
+
 
 
         #bind joints

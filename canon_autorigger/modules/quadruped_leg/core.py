@@ -70,6 +70,8 @@ class moudle_info:
     swing: str
 
     huck_space:SpaceSwitch
+    huck_control:Control
+    pv_driven_b_space:str
 
 
 class Quadruped_Leg:
@@ -252,61 +254,6 @@ class Quadruped_Leg:
         self.ik_bone_offset = ik_bone_offset
 
 
-    def debug_ik_chain(self, label: str):
-        import math
-
-        cmds.refresh(force=True)
-
-        print(f"\n{'=' * 60}")
-        print(f"{self.part}_{self.side}: {label}")
-        print(f"{'=' * 60}")
-
-        for i, joint in enumerate(self.ik_joints):
-            guide = self.guides[i].name
-
-            joint_pos = cmds.xform(
-                joint,
-                query=True,
-                worldSpace=True,
-                translation=True,
-            )
-
-            guide_pos = cmds.xform(
-                guide,
-                query=True,
-                worldSpace=True,
-                translation=True,
-            )
-
-            error = math.dist(joint_pos, guide_pos)
-
-            translate = cmds.getAttr(
-                f"{joint}.translate"
-            )[0]
-
-            rotate = cmds.getAttr(
-                f"{joint}.rotate"
-            )[0]
-
-            orient = cmds.getAttr(
-                f"{joint}.jointOrient"
-            )[0]
-
-            print(f"\n[{i}] {joint}")
-            print(f"  Position error: {error:.6f}")
-            print(f"  Translate: {translate}")
-            print(f"  Rotate: {rotate}")
-            print(f"  Joint orient: {orient}")
-
-            if i > 0:
-                off_axis = math.hypot(
-                    translate[0],
-                    translate[2],
-                )
-
-                print(f"  Off-axis distance: {off_axis:.6f}")
-
-
     def build(self):
 
         #module prep
@@ -481,6 +428,7 @@ class Quadruped_Leg:
             control_shape=self.ik_ctrl_shapes,
             direction="y",
             color_type=self.main_control_color,
+            sdk_offset=True,
         )
 
         huck_space = module_space(space_list=[self.ik_end_ctrl.ctrl], control=self.ik_mid_ctrl)
@@ -494,8 +442,6 @@ class Quadruped_Leg:
 
         self.controls.append(self.ik_mid_ctrl)
         self.ik_controls.append(self.ik_mid_ctrl)
-
-        self.debug_ik_chain("04 - After IK controls")
 
         self.ik_pv_ctrl = create_control(
                 name=f'{self.part}_IK_PV_{self.side}',
@@ -540,8 +486,8 @@ class Quadruped_Leg:
                 cmds.setAttr(f'{pv_driven}.scale{axis}', 1)"""
             pv_space = [pv_driven_b, self.ik_end_ctrl.ctrl, *self.ik_pv_control_space]
         else:
-            pv_driven_b = None
-            pv_space = [self.ik_end_ctrl.ctrl, *self.ik_pv_control_space]
+            pv_driven_b = create_transform(name=f'{self.part}_IK_PV_{self.side}_b_auto_driven', transform=self.guides[-1].name, parent=self.guts)
+            pv_space = [pv_driven_b, *self.ik_pv_control_space]
 
         module_space(space_list=pv_space, control=self.ik_pv_ctrl_b)
         self.controls.append(self.ik_pv_ctrl_b)
@@ -885,7 +831,9 @@ class Quadruped_Leg:
             auto_pv_driven=pv_driven,
             swing=self.swing_joint,
 
-            huck_space=huck_space
+            huck_space=huck_space,
+            huck_control = self.ik_mid_ctrl,
+            pv_driven_b_space = pv_driven_b
         )
 
         return self.info
