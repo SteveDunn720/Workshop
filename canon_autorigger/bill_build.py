@@ -304,7 +304,7 @@ def build(rig_name:str, config:rig_config):
     head = modules.Head(rig_size=canon.scene_size, parent=canon.rig, joint_parent=neckinfo.joint[-1], guides=guides.head, control_space=[neckinfo.switch_joints[-1]])
     headinfo = head.build()
 
-    tail = modules.Chain(part='tail', rig_size=canon.scene_size, joint_parent=hipinfo.hip_joint, parent=canon.rig, side='M', guides=guides.tail, control_space=[hipinfo.hip_control], split_weights=True)
+    tail = modules.Tail(part='tail', rig_size=canon.scene_size, joint_parent=hipinfo.hip_joint, parent=canon.rig, side='M', guides=guides.tail, control_space=[hipinfo.hip_control], split_weights=True)
     tail.build()
 
     saddle = modules.SurfaceSlide(part='saddle', rig_size=canon.scene_size, joint_parent=hipinfo.hip_joint, parent=canon.rig, side='M', front_driver=spineinfo.bind_joints[3], end_driver=spineinfo.bind_joints[0])
