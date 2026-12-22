@@ -38,6 +38,8 @@ class CreatureMouth:
         control_space: list | None = None,
         divisions: int = 6,
         mid_macro_count: int = 3,
+        corner_falloff_step: float = 0.3,
+        default_falloff_macros: int = 3,
 
     ):
         self.part: str = part
@@ -55,6 +57,14 @@ class CreatureMouth:
             raise ValueError("mid_macro_count cannot be negative")
         self.divisions = divisions
         self.mid_macro_count = mid_macro_count
+
+        if not 0.0 < corner_falloff_step <= 1.0:
+            raise ValueError("corner_falloff_step must be in (0, 1]")
+        if default_falloff_macros < 0:
+            raise ValueError("default_falloff_macros cannot be negative")
+
+        self.corner_falloff_step = corner_falloff_step
+        self.default_falloff_macros = default_falloff_macros
         self.muppet = muppet
 
         self.main_M_color = 'Middle'
@@ -469,6 +479,112 @@ class CreatureMouth:
         maximum = cmds.getAttr(f"{shape}.maxValue")
         return (num - minimum) / (maximum - minimum)
 
+    def create_corner_falloff_weights(self, driver: Control) -> list[str]:
+        """Return one weight per mid, ordered from center to corner.
+
+        Falloff stays normalized from zero to one. The step controls how
+        much weight is lost between neighboring mids. For example, a
+        step of .3 and a reach of three yields .9, .6, .3, 0, ...
+        A full falloff of one restores full influence on every mid.
+        """
+        count = self.mid_macro_count
+        step = self.corner_falloff_step
+
+        # Extend the slider's internal reach so the innermost mid can
+        # reach 100% at falloff=1 even when the ramp spans several mids.
+        max_reach = count - 1 + 1.0 / step if count else 0.0
+        default_reach = min(self.default_falloff_macros, count)
+        default_falloff = default_reach / max_reach if count else 0.0
+
+        cmds.addAttr(
+            driver.ctrl,
+            longName="falloff",
+            niceName="Falloff",
+            attributeType="double",
+            minValue=0.0,
+            maxValue=1.0,
+            defaultValue=default_falloff,
+            keyable=True,
+        )
+
+        weights = []
+
+        for index in range(count):
+            # Mids are built center-out; falloff travels corner-in.
+            rank = count - index - 1
+            weight = RemapValueNode.create(
+                name=f"{driver.name}_mid_{index + 1:02d}_falloff_RMV"
+            )
+            weight.input_min.set(rank / max_reach)
+            weight.input_max.set((rank + 1.0 / step) / max_reach)
+            weight.output_min.set(0.0)
+            weight.output_max.set(1.0)
+            weight.input_value.connect_from(f"{driver.ctrl}.falloff")
+            weights.append(f"{weight.name}.outValue")
+
+        return weights
+
+    def apply_corner_falloff(
+        self,
+        control: Control,
+        weight: str,
+    ):
+        """Blend the complete path-driven SDK offset against its build pose.
+
+        Gating the parameter alone would still allow the shared path's
+        deforming CVs to move a macro with zero falloff.
+        """
+        sdk = control.sdk
+        blend = cmds.createNode(
+            "pairBlend",
+            name=f"{control.name}_corner_falloff_PB",
+        )
+
+        # Use Euler interpolation to preserve the existing SDK channels.
+        cmds.setAttr(f"{blend}.rotInterpolation", 0)
+        cmds.connectAttr(weight, f"{blend}.weight")
+
+        # Capture the neutral SDK values and original sources before rewiring.
+        for channel, blend_channel in (
+            ("translate", "Translate"),
+            ("rotate", "Rotate"),
+        ):
+            rest = cmds.getAttr(f"{sdk}.{channel}")[0]
+            input_a = f"in{blend_channel}1"
+            input_b = f"in{blend_channel}2"
+            output = f"out{blend_channel}"
+
+            cmds.setAttr(f"{blend}.{input_a}", *rest, type="double3")
+
+            input_children = cmds.attributeQuery(
+                input_b, node=blend, listChildren=True
+            )
+            output_children = cmds.attributeQuery(
+                output, node=blend, listChildren=True
+            )
+
+            for axis, in_attr, out_attr in zip(
+                "XYZ", input_children, output_children
+            ):
+                destination = f"{sdk}.{channel}{axis}"
+                source = cmds.connectionInfo(
+                    destination, sourceFromDestination=True
+                )
+
+                if source:
+                    cmds.connectAttr(source, f"{blend}.{in_attr}")
+                else:
+                    cmds.setAttr(
+                        f"{blend}.{in_attr}",
+                        cmds.getAttr(destination),
+                    )
+
+                cmds.connectAttr(
+                    f"{blend}.{out_attr}",
+                    destination,
+                    force=True,
+                )
+
     def connect_to_path(
         self,
         path_curve: str,
@@ -482,6 +598,7 @@ class CreatureMouth:
         twist_percent:float = .5,
         y_follow: float | str = 1.0,
         rot_y_follow: float = 0.0,
+        falloff_weight: str | None = None,
 
     ):
 
@@ -628,6 +745,9 @@ class CreatureMouth:
         rot_Z_sum.input[0].connect_from(dec.output_rotate.z)
         rot_Z_sum.input[1].connect_from(ctrl_twist)
         rot_Z_sum.output.connect_to(f'{control.sdk}.rotateZ')
+
+        if falloff_weight is not None:
+            self.apply_corner_falloff(control, falloff_weight)
 
     def connect_cluster_push(
         self,
@@ -935,8 +1055,22 @@ class CreatureMouth:
             name=f"{control.name}_push_SUM"
         )
 
-        push_sum.input[0].connect_from(left_push.output)
-        push_sum.input[1].connect_from(right_push.output)
+        # Center push only participates at full falloff, independently
+        # for each corner. Partial falloff never directly drives the center.
+        for index, (corner, push) in enumerate((
+            (left_corner, left_push),
+            (right_corner, right_push),
+        )):
+            gate = cmds.createNode(
+                "condition",
+                name=f"{control.name}_{index}_center_falloff_COND",
+            )
+            cmds.setAttr(f"{gate}.operation", 3)  # Greater or equal
+            cmds.setAttr(f"{gate}.secondTerm", 1.0)
+            cmds.setAttr(f"{gate}.colorIfFalseR", 0.0)
+            cmds.connectAttr(f"{corner.ctrl}.falloff", f"{gate}.firstTerm")
+            cmds.connectAttr(f"{push.name}.outValue", f"{gate}.colorIfTrueR")
+            push_sum.input[index].connect_from(f"{gate}.outColorR")
 
         push_sum.output.connect_to(
             f"{control.sdk}.translateZ"
@@ -1140,6 +1274,7 @@ class CreatureMouth:
             )
 
             mid_y_follow = f"{driver.ctrl}.mid_y_follow"
+            falloff_weights = self.create_corner_falloff_weights(driver)
             arc_length = cmds.arclen(path)
 
             control_min = -arc_length * (corner_percent - corner_min)
@@ -1248,6 +1383,7 @@ class CreatureMouth:
                         percent_max=corner_max * ratio,
                         twist_percent=0, y_follow=f"{follow.name}.outputX",
                         rot_y_follow=-self.rig_size / 1800 * 2.0 * fraction,
+                        falloff_weight=falloff_weights[index],
                     )
 
                 corner_pin = create_transform(name=f'{vertical}_lip_corner_{side}_pin',
