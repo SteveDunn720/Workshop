@@ -470,6 +470,16 @@ def build(rig_name:str, config:rig_config):
     skin_meshes()
     apply_skins(character=rig_name, primary_mesh=guides.primary_geo)
 
+    from pathlib import Path
+    from Workshop.control.serialize import apply_control_shapes_file, export_control_shapes_file
+
+
+    path = r"C:\Users\sldun\Documents\maya\projects\rig_build\canon_rigs\Bill\control_data\control_shapes.json"
+
+    apply_control_shapes_file(
+        filepath=Path(path)
+    )
+
 
 
 

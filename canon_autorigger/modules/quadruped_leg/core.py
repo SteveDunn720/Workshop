@@ -17,7 +17,9 @@ from ..module_shared import module_prep, module_space, fkik_switch
 from ..twist import (
     create_swing_driver,
     create_twist,
+    create_limb_offset_drivers,
     TwistData,
+    LimbOffsetData,
 )
 from ..correctives.ik_bone import IK_Bone
 
@@ -624,7 +626,7 @@ class Quadruped_Leg:
 
         jnt_par = self.joint_parent
 
-                # --------------------------------------------------
+        # --------------------------------------------------
         # Bind chain
         # --------------------------------------------------
 
@@ -643,7 +645,27 @@ class Quadruped_Leg:
             jnt_par = bind_jnt
 
         # --------------------------------------------------
-        # Twist joints
+        # Limb Offset Drivers
+        # --------------------------------------------------
+
+        self.limb_offsets = create_limb_offset_drivers(
+            switch_joints=self.switch_joints,
+            control_parent=self.bend_control_grp,
+            driver_parent=self.guts,
+            rig_size=self.rig_size / 10,
+            primary_axis="Y",
+            hinge_controls=True,
+            secondary_controls=True,
+            secondary_visible=False,
+            control_shape=self.bendy_control_shape,
+            secondary_auto_drive=None,
+        )
+
+        self.controls.extend(self.limb_offsets.hinge_controls)
+        self.controls.extend(self.limb_offsets.secondary_controls)
+
+        # --------------------------------------------------
+        # Twist Joints
         # --------------------------------------------------
 
         self.twists = []
@@ -654,18 +676,17 @@ class Quadruped_Leg:
 
         if self.twist_joints:
 
-            for i in range(len(self.bind_joints) - 1):
+            for i, segment in enumerate(self.limb_offsets.segments):
 
                 twist = create_twist(
-                    start_driver=self.switch_joints[i],
-                    end_driver=self.switch_joints[i + 1],
+                    start_driver=segment.start_driver,
+                    end_driver=segment.end_driver,
 
                     start_joint=self.bind_joints[i],
                     end_joint=self.bind_joints[i + 1],
 
                     twist_count=self.twist_count,
                     primary_axis="Y",
-
                     cst_parent=self.guts,
 
                     mid_control=True,
@@ -677,6 +698,8 @@ class Quadruped_Leg:
                     root_offset=0.1,
 
                     constrain_endpoints=False,
+                    twist_start_reference=segment.twist_start_reference,
+                    twist_end_reference=segment.twist_end_reference,
                 )
 
                 self.twists.append(twist)
@@ -691,20 +714,18 @@ class Quadruped_Leg:
             self.lower_twists = self.twists[2].twist_joints
 
         # --------------------------------------------------
-        # Main bind joint constraints
+        # Main Bind Joint Constraints
         # --------------------------------------------------
 
-        for i, (switch_joint, bind_joint) in enumerate(
+        for i, (driver, bind_joint) in enumerate(
             zip(
-                self.switch_joints,
+                self.limb_offsets.bind_drivers,
                 self.bind_joints,
                 strict=True,
             )
         ):
 
-            # The final bind joint is temporary when
-            # an external foot module is being used.
-
+            # Preserve support for external foot modules.
             if (
                 not self.ik_end_control
                 and i == len(self.bind_joints) - 1
@@ -712,7 +733,7 @@ class Quadruped_Leg:
                 continue
 
             constraint(
-                drivers=[switch_joint],
+                drivers=[driver],
                 driven=bind_joint,
                 constraint_type="parent",
                 maintain_offset=True,
