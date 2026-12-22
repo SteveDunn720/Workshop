@@ -143,8 +143,6 @@ def generate_autoPV(
 
     normal = upper_dir ^ lower_dir
 
-    print(normal.length(), tolerance)
-
     if normal.length() < tolerance or force_fallback:
 
         # Straight limb: use the middle joint's local axis.

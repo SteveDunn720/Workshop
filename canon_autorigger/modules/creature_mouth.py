@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 import maya.cmds as cmds
+import maya.api.OpenMaya as om
 
 from Workshop.control.core import Control
 from Workshop.transform.constraint import constraint
@@ -40,6 +41,7 @@ class CreatureMouth:
         mid_macro_count: int = 3,
         corner_falloff_step: float = 0.3,
         default_falloff_macros: int = 3,
+        use_curve_clusters: bool = False,
 
     ):
         self.part: str = part
@@ -65,6 +67,7 @@ class CreatureMouth:
 
         self.corner_falloff_step = corner_falloff_step
         self.default_falloff_macros = default_falloff_macros
+        self.use_curve_clusters = use_curve_clusters
         self.muppet = muppet
 
         self.main_M_color = 'Middle'
@@ -84,7 +87,7 @@ class CreatureMouth:
         self,
         driven: str,
         base_driver: str,
-        blend_driver: str,
+        blend_matrix: str,
         weight_plug: str,
         name: str,
     ):
@@ -109,7 +112,7 @@ class CreatureMouth:
         )
 
         cmds.connectAttr(
-            f"{blend_driver}.worldMatrix[0]",
+            blend_matrix,
             f"{blend}.target[0].targetMatrix",
             force=True,
         )
@@ -166,72 +169,17 @@ class CreatureMouth:
         lower_control: str,
         name: str,
     ) -> str:
-
-        midpoint = create_transform(
-            name=name,
-            transform=upper_control,
-            parent=self.guts,
-        )
-
-        blend = cmds.createNode(
-            "blendMatrix",
-            name=f"{name}_BM",
-        )
-
-        # Base matrix
+        """Return a shared world-space midpoint matrix plug."""
+        blend = cmds.createNode("blendMatrix", name=f"{name}_BM")
         cmds.connectAttr(
-            f"{upper_control}.worldMatrix[0]",
-            f"{blend}.inputMatrix",
-            force=True,
+            f"{upper_control}.worldMatrix[0]", f"{blend}.inputMatrix"
         )
-
-        # Blend halfway toward lower
         cmds.connectAttr(
             f"{lower_control}.worldMatrix[0]",
             f"{blend}.target[0].targetMatrix",
-            force=True,
         )
-
-        cmds.setAttr(
-            f"{blend}.target[0].weight",
-            0.5,
-        )
-
-        # Convert resulting world matrix into midpoint's
-        # parent space.
-        mult = MultMatrixNode.create(
-            name=f"{name}_local_MM"
-        )
-
-        mult.matrix_in[0].connect_from(
-            f"{blend}.outputMatrix"
-        )
-
-        mult.matrix_in[1].connect_from(
-            f"{self.guts}.worldInverseMatrix[0]"
-        )
-
-        decompose = DecomposeMatrixNode.create(
-            name=f"{name}_DCM"
-        )
-
-        decompose.input_matrix.connect_from(
-            mult.matrix_sum
-        )
-
-        decompose.output_translate.connect_to(
-            f"{midpoint}.translate"
-        )
-
-        decompose.output_rotate.connect_to(
-            f"{midpoint}.rotate"
-        )
-
-        decompose.output_scale.connect_to(
-            f"{midpoint}.scale"
-        )
-
-        return midpoint
+        cmds.setAttr(f"{blend}.target[0].weight", 0.5)
+        return f"{blend}.outputMatrix"
 
     def connect_sticky_weight(
         self,
@@ -376,93 +324,36 @@ class CreatureMouth:
         # Soft neighbor influence
         # -------------------------
 
-        translate_sum = [
-            SumNode.create(name=f"{driver}_translate{axis}_SUM")
-            for axis in "XYZ"
-        ]
+        if not influences:
+            return driver
 
-        for index, (influence, weight) in enumerate(influences or []):
+        translate_sum = None
+        if len(influences) > 1:
+            translate_sum = cmds.createNode(
+                "plusMinusAverage", name=f"{driver}_translate_SUM"
+            )
+            cmds.setAttr(f"{translate_sum}.operation", 1)
 
+        for index, (influence, weight) in enumerate(influences):
             mult = MultiplyDivideNode.create(
                 name=f"{driver}_{influence.name}_soft_MD"
             )
-
-            mult.input1.connect_from(
-                f"{influence.ctrl}.translate"
-            )
-
+            mult.input1.connect_from(f"{influence.ctrl}.translate")
             mult.input2.set(weight)
 
-            translate_sum[0].input[index].connect_from(mult.output.x)
-            translate_sum[1].input[index].connect_from(mult.output.y)
-            translate_sum[2].input[index].connect_from(mult.output.z)
+            if translate_sum is None:
+                mult.output.connect_to(f"{driver}.translate")
+            else:
+                mult.output.connect_to(
+                    f"{translate_sum}.input3D[{index}]"
+                )
 
-        translate_sum[0].output.connect_to(f"{driver}.translateX")
-        translate_sum[1].output.connect_to(f"{driver}.translateY")
-        translate_sum[2].output.connect_to(f"{driver}.translateZ")
+        if translate_sum is not None:
+            cmds.connectAttr(
+                f"{translate_sum}.output3D", f"{driver}.translate"
+            )
 
         return driver
-
-    def connect_cluster_y(
-        self,
-        cluster: str,
-        driver: Control,
-        weight_plug=None,
-    ):
-        return
-        up_sum = SumNode.create(
-            name=f"{cluster}_Y_SUM"
-        )
-
-        # Corner control
-        up_sum.input[0].connect_from(
-            f"{driver.ctrl}.translateY"
-        )
-
-        # Jaw contribution goes here later
-        # up_sum.input[1].connect_from(jaw_y_output)
-
-        if weight_plug:
-            mult = MultiplyDivideNode.create(
-                name=f"{cluster}_Y_weight_MD"
-            )
-
-            mult.input1.x.connect_from(up_sum.output)
-            mult.input2.x.connect_from(weight_plug)
-
-            mult.output.x.connect_to(
-                f"{cluster}.translateY"
-            )
-
-        else:
-            up_sum.output.connect_to(
-                f"{cluster}.translateY"
-            )
-
-    def create_cluster_weight(
-        self,
-        driver: Control,
-        name: str,
-        input_min: float,
-        input_max: float,
-        output_min: float,
-        output_max: float,
-    ):
-        remap = RemapValueNode.create(
-            name=f"{name}_weight_RMV"
-        )
-
-        remap.input_min.set(input_min)
-        remap.input_max.set(input_max)
-
-        remap.output_min.set(output_min)
-        remap.output_max.set(output_max)
-
-        remap.input_value.connect_from(
-            f"{driver.ctrl}.translateX"
-        )
-
-        return remap.output
 
     def get_curve_percent(self, guide:GuideInfo, curve:str)->float:
         near = NearestPointOnCurveNode.create(name=f'{self.part}_NPOC')
@@ -585,23 +476,15 @@ class CreatureMouth:
                     force=True,
                 )
 
-    def connect_to_path(
+    def create_corner_path_parameter(
         self,
-        path_curve: str,
-        transform: str,
-        control:Control,
+        name: str,
         driver_control: Control,
         path_percent: float,
-        reference_percent: float = .4,
-        percent_max: float = .999,
-        percent_min: float = .1,
-        twist_percent:float = .5,
-        y_follow: float | str = 1.0,
-        rot_y_follow: float = 0.0,
-        falloff_weight: str | None = None,
-
-    ):
-
+        percent_min: float,
+        percent_max: float,
+    ) -> str:
+        """Evaluate the corner parameter once for this side."""
         control_min = cmds.getAttr(
             f"{driver_control.ctrl}.minTransXLimit"
         )
@@ -617,7 +500,7 @@ class CreatureMouth:
         half_default = path_percent * 0.5
 
         positive = RemapValueNode.create(
-            name=f"{transform}_positive_remap"
+            name=f"{name}_positive_remap"
         )
 
         positive.input_min.set(0.0)
@@ -631,7 +514,7 @@ class CreatureMouth:
         positive.input_value.connect_from(f'{driver_control.ctrl}.translateX')
 
         negative = RemapValueNode.create(
-            name=f"{transform}_negative_remap"
+            name=f"{name}_negative_remap"
         )
 
         negative.input_min.set(control_min)
@@ -643,12 +526,21 @@ class CreatureMouth:
         negative.input_value.connect_from(f'{driver_control.ctrl}.translateX')
 
         total = SumNode.create(
-            name=f"{transform}_curve_drive_sum"
+            name=f"{name}_curve_drive_sum"
         )
 
         total.input[0].connect_from(positive.output)
         total.input[1].connect_from(negative.output)
 
+        return total.output.attr_path
+
+    def create_path_pin(
+        self,
+        path_curve: str,
+        transform: str,
+        parameter: str,
+    ) -> None:
+        """One curve sample and original tangent constraint per macro pair."""
         poc = PointOnCurveNode.create(name=f"{transform}_curve_poc")
 
         curve_shape = cmds.listRelatives(
@@ -659,11 +551,11 @@ class CreatureMouth:
 
         poc.input_curve.connect_from(f"{curve_shape}.worldSpace[0]")
         cmds.setAttr(f"{poc.name}.turnOnPercentage", True)
-        poc.parameter.connect_from(total.output)
+        poc.parameter.connect_from(parameter)
 
         poc.position.connect_to(f'{transform}.translate')
 
-        constraint = cmds.tangentConstraint(
+        cmds.tangentConstraint(
             path_curve,
             transform,
             aimVector=(1, 0, 0),
@@ -672,14 +564,26 @@ class CreatureMouth:
             worldUpVector=(0, 1, 0),
         )
 
+    def connect_macro_to_pin(
+        self,
+        transform: str,
+        control: Control,
+        driver_control: Control,
+        twist_percent: float = 0.0,
+        y_follow: float | str = 1.0,
+        rot_y_follow: float = 0.0,
+        falloff_weight: str | None = None,
+    ):
+        """Connect the shared pin to this macro's independent SDK."""
+        name = control.name
         original_inverse_matrix = cmds.getAttr(f'{control.top}.worldInverseMatrix[0]')
 
-        mm = MultMatrixNode.create(name=f"{transform}_MM")
+        mm = MultMatrixNode.create(name=f"{name}_MM")
 
         mm.matrix_in[0].connect_from(f"{transform}.worldMatrix[0]")
         mm.matrix_in[1].set(original_inverse_matrix)
 
-        dec = DecomposeMatrixNode.create(name=f"{transform}_MM")
+        dec = DecomposeMatrixNode.create(name=f"{name}_MM")
 
         dec.input_matrix.connect_from(mm.matrix_sum)
 
@@ -689,7 +593,7 @@ class CreatureMouth:
 
         # Direct corner Y influence.
         y_mult = MultiplyDivideNode.create(
-            name=f"{transform}_y_follow_MD"
+            name=f"{name}_y_follow_MD"
         )
 
         y_mult.input1.x.connect_from(
@@ -703,7 +607,7 @@ class CreatureMouth:
 
         # Combine the original path Y with the direct Y influence.
         y_sum = SumNode.create(
-            name=f"{transform}_y_follow_SUM"
+            name=f"{name}_y_follow_SUM"
         )
 
         # Original path translation
@@ -715,7 +619,7 @@ class CreatureMouth:
         # Corner Z rotation influence
         if rot_y_follow != 0.0:
             rot_y_mult = MultiplyDivideNode.create(
-                name=f"{transform}_rot_y_follow_MD"
+                name=f"{name}_rot_y_follow_MD"
             )
 
             rot_y_mult.input1.x.connect_from(
@@ -732,12 +636,18 @@ class CreatureMouth:
         dec.output_rotate.x.connect_to(f"{control.sdk}.rotateX")
         dec.output_rotate.y.connect_to(f"{control.sdk}.rotateY")
 
-        rot_Z_sum = SumNode.create(name=f"{transform}_sum")
+        if twist_percent == 0.0:
+            dec.output_rotate.z.connect_to(f"{control.sdk}.rotateZ")
+            if falloff_weight is not None:
+                self.apply_corner_falloff(control, falloff_weight)
+            return
+
+        rot_Z_sum = SumNode.create(name=f"{name}_sum")
 
         if twist_percent == 1:
             ctrl_twist=f'{driver_control.ctrl}.rotateZ'
         else:
-            mult = MultiplyDivideNode.create(name=f"{transform}_MD")
+            mult = MultiplyDivideNode.create(name=f"{name}_MD")
             mult.input1.x.connect_from(f'{driver_control.ctrl}.rotateZ')
             mult.input2.x.set(twist_percent)
             ctrl_twist = mult.output.x
@@ -749,32 +659,76 @@ class CreatureMouth:
         if falloff_weight is not None:
             self.apply_corner_falloff(control, falloff_weight)
 
-    def connect_cluster_push(
+    def create_path_push(
         self,
-        cluster: str,
+        path: str,
         driver: Control,
+        side: str,
         control_min: float,
-        push_amount: float,
+        arc_length: float,
     ):
-        push_remap = RemapValueNode.create(
-            name=f"{cluster}_push_RMV"
+        """Push CVs 0/1 on compression, without the inactive Y clusters.
+
+        Direct CV values are offsets in the curve's object space. Convert
+        the former cluster handles' parent-space Z direction into that
+        space once at build time (path and guts move together).
+        """
+        push = RemapValueNode.create(
+            name=f"{self.part}_{side}_path_push_RMV"
+        )
+        push.input_min.set(min(control_min, -0.000001))
+        push.input_max.set(0.0)
+        push.output_min.set(1.0)
+        push.output_max.set(0.0)
+        push.input_value.connect_from(f"{driver.ctrl}.translateX")
+
+        if self.use_curve_clusters:
+            # Legacy active cluster behavior, without the unused end/midout.
+            for index, amount in ((0, arc_length / 10), (1, arc_length / 30)):
+                cluster = cmds.cluster(
+                    f"{path}.cv[{index}]",
+                    name=f"{self.part}_{side}_cv{index}_cluster",
+                )
+                handle = cmds.parent(cluster[1], self.guts)[0]
+                mult = MultiplyDivideNode.create(
+                    name=f"{self.part}_{side}_cv{index}_push_MD"
+                )
+                mult.input1.x.connect_from(push.output)
+                mult.input2.x.set(amount)
+                mult.output.x.connect_to(f"{handle}.translateZ")
+            return
+
+        shape = cmds.listRelatives(
+            path, shapes=True, noIntermediate=True, fullPath=True
+        )[0]
+        guts_matrix = om.MMatrix(
+            cmds.xform(self.guts, query=True, worldSpace=True, matrix=True)
+        )
+        path_matrix = om.MMatrix(
+            cmds.xform(path, query=True, worldSpace=True, matrix=True)
+        )
+        direction = om.MVector(0.0, 0.0, 1.0) * (
+            guts_matrix * path_matrix.inverse()
         )
 
-        # At default position, no push.
-        # At maximum inward position, full push.
-        push_remap.input_min.set(control_min)
-        push_remap.input_max.set(0.0)
+        for index, amount in ((0, arc_length / 10), (1, arc_length / 30)):
+            cv = f"{shape}.controlPoints[{index}]"
+            rest = cmds.getAttr(cv)[0]
+            mult = MultiplyDivideNode.create(
+                name=f"{self.part}_{side}_cv{index}_push_MD"
+            )
+            for axis in ("x", "y", "z"):
+                getattr(mult.input1, axis).connect_from(push.output)
+            mult.input2.set(tuple(direction[i] * amount for i in range(3)))
 
-        push_remap.output_min.set(push_amount)
-        push_remap.output_max.set(0.0)
-
-        push_remap.input_value.connect_from(
-            f"{driver.ctrl}.translateX"
-        )
-
-        push_remap.output.connect_to(
-            f"{cluster}.translateZ"
-        )
+            add = cmds.createNode(
+                "plusMinusAverage",
+                name=f"{self.part}_{side}_cv{index}_push_SUM",
+            )
+            cmds.setAttr(f"{add}.operation", 1)
+            cmds.setAttr(f"{add}.input3D[0]", *rest, type="float3")
+            mult.output.connect_to(f"{add}.input3D[1]")
+            cmds.connectAttr(f"{add}.output3D", cv)
 
     def connect_jaw(
         self,
@@ -1018,7 +972,7 @@ class CreatureMouth:
 
     def connect_center_push(
         self,
-        control: Control,
+        controls: list[Control],
         left_corner: Control,
         right_corner: Control,
         left_inward: float,
@@ -1026,7 +980,7 @@ class CreatureMouth:
         push_amount: float,
     ):
         left_push = RemapValueNode.create(
-            name=f"{control.name}_L_push_RMV"
+            name=f"{self.part}_center_L_push_RMV"
         )
 
         left_push.input_min.set(0)
@@ -1039,7 +993,7 @@ class CreatureMouth:
         )
 
         right_push = RemapValueNode.create(
-            name=f"{control.name}_R_push_RMV"
+            name=f"{self.part}_center_R_push_RMV"
         )
 
         right_push.input_min.set(0)
@@ -1052,7 +1006,7 @@ class CreatureMouth:
         )
 
         push_sum = SumNode.create(
-            name=f"{control.name}_push_SUM"
+            name=f"{self.part}_center_push_SUM"
         )
 
         # Center push only participates at full falloff, independently
@@ -1063,7 +1017,7 @@ class CreatureMouth:
         )):
             gate = cmds.createNode(
                 "condition",
-                name=f"{control.name}_{index}_center_falloff_COND",
+                name=f"{self.part}_center_{index}_center_falloff_COND",
             )
             cmds.setAttr(f"{gate}.operation", 3)  # Greater or equal
             cmds.setAttr(f"{gate}.secondTerm", 1.0)
@@ -1072,9 +1026,8 @@ class CreatureMouth:
             cmds.connectAttr(f"{push.name}.outValue", f"{gate}.colorIfTrueR")
             push_sum.input[index].connect_from(f"{gate}.outColorR")
 
-        push_sum.output.connect_to(
-            f"{control.sdk}.translateZ"
-        )
+        for control in controls:
+            push_sum.output.connect_to(f"{control.sdk}.translateZ")
 
     def mid_name(self, index: int) -> str:
         """Keep the old name for a single mid; otherwise number center-out."""
@@ -1286,6 +1239,46 @@ class CreatureMouth:
                 etx=(True, True),
             )
 
+            corner_parameter = self.create_corner_path_parameter(
+                name=f"{self.part}_{side}_corner",
+                driver_control=driver,
+                path_percent=corner_percent,
+                percent_min=corner_min,
+                percent_max=corner_max,
+            )
+            shared_pins = {}
+            shared_y_follow = {}
+            for index, (guide, path_percent, fraction) in enumerate(zip(
+                lip_guides[side][:-1], path_parameters[:-1], mid_fractions
+            )):
+                label = self.mid_name(index)
+                pin = create_transform(
+                    name=f"upper_lip_{label}_{side}_pin",
+                    transform=guide.name,
+                    parent=self.guts,
+                )
+                parameter = MultiplyDivideNode.create(
+                    name=f"{self.part}_{label}_{side}_parameter_MD"
+                )
+                parameter.input1.x.connect_from(corner_parameter)
+                parameter.input2.x.set(path_percent / corner_percent)
+                self.create_path_pin(path, pin, f"{parameter.name}.outputX")
+                shared_pins[label] = pin
+
+                follow = MultiplyDivideNode.create(
+                    name=f"{self.part}_{label}_{side}_cornerFollow_MD"
+                )
+                follow.input1.x.connect_from(mid_y_follow)
+                follow.input2.x.set(2.0 * fraction)
+                shared_y_follow[label] = f"{follow.name}.outputX"
+
+            corner_pin = create_transform(
+                name=f"upper_lip_corner_{side}_pin",
+                transform=lipcorner_guide.name,
+                parent=self.guts,
+            )
+            self.create_path_pin(path, corner_pin, corner_parameter)
+
             for vertical in ['upper', 'lower']:
                 true_list = self.upper_controls if vertical == "upper" else self.lower_controls
                 v_mod = 1 if vertical == 'upper' else -1
@@ -1342,17 +1335,14 @@ class CreatureMouth:
 
                     true_list.append(lip_center)
 
-                    #self.connect_to_path(transform=center_pin, control=lip_center, path_curve=path, path_percent=0, driver_control=self.r_corner if side =='R' else self.l_corner, percent_max=0, percent_min=0, twist_percent=0)
-
                     self.main_controls[f'{vertical}_M_center'] = lip_center
 
-                for index, (lipmid_guide, path_percent, fraction) in enumerate(zip(
-                    lip_guides[side][:-1], path_parameters[:-1], mid_fractions
+                for index, (lipmid_guide, fraction) in enumerate(zip(
+                    lip_guides[side][:-1], mid_fractions
                 )):
                     label = self.mid_name(index)
                     name = f"{vertical}_lip_{label}_{side}"
-                    mid_pin = create_transform(name=f"{name}_pin",
-                                               transform=lipmid_guide.name, parent=self.guts)
+                    mid_pin = shared_pins[label]
                     lip_mid = create_control(
                         name=name,
                         parent=self.upper_lip.ctrl if vertical == 'upper' else self.lower_lip.ctrl,
@@ -1370,24 +1360,15 @@ class CreatureMouth:
                     true_list.append(lip_mid)
                     path_pin_dict[f"{vertical}_{label}_{side}"] = mid_pin
 
-                    # Scale the corner endpoints by the rest path position.
-                    # All macro pins remain in order during compression/stretch.
-                    ratio = path_percent / corner_percent
-                    follow = MultiplyDivideNode.create(name=f"{name}_cornerFollow_MD")
-                    follow.input1.x.connect_from(mid_y_follow)
-                    follow.input2.x.set(2.0 * fraction)
-                    self.connect_to_path(
-                        transform=mid_pin, control=lip_mid, path_curve=path,
-                        path_percent=path_percent, driver_control=driver,
-                        percent_min=corner_min * ratio,
-                        percent_max=corner_max * ratio,
-                        twist_percent=0, y_follow=f"{follow.name}.outputX",
+                    self.connect_macro_to_pin(
+                        transform=mid_pin,
+                        control=lip_mid,
+                        driver_control=driver,
+                        y_follow=shared_y_follow[label],
                         rot_y_follow=-self.rig_size / 1800 * 2.0 * fraction,
                         falloff_weight=falloff_weights[index],
                     )
 
-                corner_pin = create_transform(name=f'{vertical}_lip_corner_{side}_pin',
-                                              transform=lipcorner_guide.name, parent=self.guts)
                 path_pin_dict[f"{vertical}_corner_{side}"] = corner_pin
 
                 lip_corner = create_control(
@@ -1414,109 +1395,36 @@ class CreatureMouth:
 
                 #################################
 
-                self.connect_to_path(
-                    transform=corner_pin, control=lip_corner, path_curve=path,
-                    path_percent=corner_percent, driver_control=driver,
-                    percent_min=corner_min, percent_max=corner_max, twist_percent=1,
+                self.connect_macro_to_pin(
+                    transform=corner_pin,
+                    control=lip_corner,
+                    driver_control=driver,
+                    twist_percent=1,
                 )
 
-            start = cmds.cluster(f"{path}.cv[0]",name=f"{self.part}_{side}_start_cluster",)
-            end = cmds.cluster(f"{path}.cv[3]", name=f"{self.part}_{side}end_cluster")
-            midout = cmds.cluster(f"{path}.cv[2]", name=f"{self.part}_{side}midout_cluster")
-            midin = cmds.cluster(f"{path}.cv[1]", name=f"{self.part}_{side}midout_cluster")
-
-            arc_length = cmds.arclen(path)
-
-            for cluster in (start, midin, midout, end):
-                cmds.parent(cluster[1], self.guts)
-
-            driver = self.l_corner if side == 'L' else self.r_corner
-
-            #cmds.connectAttr(f'{driver.ctrl}.translateY', f'{end[1]}.translateY')
-
-            # END
-            # Always follows 100%.
-            self.connect_cluster_y(
-                cluster=end[1],
+            self.create_path_push(
+                path=path,
                 driver=driver,
-            )
-
-            control_min = cmds.getAttr(f'{driver.ctrl}.minTransXLimit')
-            control_max = cmds.getAttr(f'{driver.ctrl}.maxTransXLimit')
-
-            self.connect_cluster_push(
-                cluster=start[1],
-                driver=driver,
+                side=side,
                 control_min=control_min,
-                push_amount=arc_length /10 ,
+                arc_length=arc_length,
             )
 
-            # MID OUT
-            # Fully stretched = 0
-            # Moving inward = ramps toward 1
-
-            midout_weight = self.create_cluster_weight(
-                driver=driver,
-                name=f"{driver.name}_midout",
-                input_min=control_max,
-                input_max=0,
-                output_min=0,
-                output_max=1,
-            )
-
-            self.connect_cluster_y(
-                cluster=midout[1],
-                driver=driver,
-                weight_plug=midout_weight,
-            )
-
-            # MID IN
-            # Doesn't participate until farther inward.
-
-            midin_weight = self.create_cluster_weight(
-                driver=driver,
-                name=f"{driver.name}_midin",
-                input_min=0,
-                input_max=control_min,
-                output_min=0,
-                output_max=1,
-            )
-
-            self.connect_cluster_y(
-                cluster=midin[1],
-                driver=driver,
-                weight_plug=midin_weight,
-            )
-
-            self.connect_cluster_push(
-                cluster=midin[1],
-                driver=driver,
-                control_min=control_min,
-                push_amount=arc_length /30 ,
-            )
-
-            """ up_sum = SumNode.create(name=f'{driver.name}_SUM')
-
-            up_sum.input[0].connect_from(f'{driver.ctrl}.translateY')
-
-            up_sum.output.connect_to(f'{end[1]}.translateY')"""
-
-        for vertical in ["upper", "lower"]:
-
-            center = self.main_controls[f"{vertical}_M_center"]
-
-            self.connect_center_push(
-                control=center,
-                left_corner=self.l_corner,
-                right_corner=self.r_corner,
-                left_inward=cmds.getAttr(
-                    f"{self.l_corner.ctrl}.minTransXLimit"
-                ),
-                right_inward=cmds.getAttr(
-                    f"{self.r_corner.ctrl}.minTransXLimit"
-                ),
-                push_amount=arc_length/ 20,
-            )
+        self.connect_center_push(
+            controls=[
+                self.main_controls["upper_M_center"],
+                self.main_controls["lower_M_center"],
+            ],
+            left_corner=self.l_corner,
+            right_corner=self.r_corner,
+            left_inward=cmds.getAttr(
+                f"{self.l_corner.ctrl}.minTransXLimit"
+            ),
+            right_inward=cmds.getAttr(
+                f"{self.r_corner.ctrl}.minTransXLimit"
+            ),
+            push_amount=arc_length / 20,
+        )
 
         root_jnt = create_joint(name=f'def_{self.part}_root', transform=center_guide.name, parent=self.joint_parent, connect=False)
         cmds.xform(root_jnt, translation=(0,0, -self.rig_size / 10,), relative=True, objectSpace=True)
@@ -1768,8 +1676,6 @@ class CreatureMouth:
                 lower_controls = controls
                 lower_joints = joints
 
-        sticky_transforms = []
-
         sticky_max = arc_length * 2.0
 
         # Number of intervals between subs.
@@ -1806,13 +1712,11 @@ class CreatureMouth:
             # Create the 50/50 upper/lower midpoint
             # --------------------------------------------------
 
-            sticky_transform = self.create_sticky_midpoint(
+            sticky_matrix = self.create_sticky_midpoint(
                 upper_control=upper_control,
                 lower_control=lower_control,
                 name=f"{self.part}_sticky_{index:02d}",
             )
-
-            sticky_transforms.append(sticky_transform)
 
             # --------------------------------------------------
             # Calculate sticky amount for this lip position
@@ -1838,7 +1742,7 @@ class CreatureMouth:
             self.drive_with_blend_matrix(
                 driven=upper_joints[index],
                 base_driver=upper_control,
-                blend_driver=sticky_transform,
+                blend_matrix=sticky_matrix,
                 weight_plug=sticky_weight,
                 name=f"upper_{self.part}_{index:02d}_sticky",
             )
@@ -1853,7 +1757,7 @@ class CreatureMouth:
             self.drive_with_blend_matrix(
                 driven=lower_joints[index],
                 base_driver=lower_control,
-                blend_driver=sticky_transform,
+                blend_matrix=sticky_matrix,
                 weight_plug=sticky_weight,
                 name=f"lower_{self.part}_{index:02d}_sticky",
             )
