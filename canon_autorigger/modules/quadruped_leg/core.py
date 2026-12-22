@@ -440,57 +440,6 @@ class Quadruped_Leg:
         self.ik_controls.append(self.ik_root_ctrl)
         constraint(drivers=[self.ik_root_ctrl.ctrl], driven=self.ik_handle.start_joint, parent=self.guts, constraint_type="parent")
 
-        self.ik_pv_ctrl = create_control(
-                name=f'{self.part}_IK_PV_{self.side}',
-                parent=self.ik_control_grp,
-                transform=self.ik_handle.pole_vector,
-                size=self.rig_size/10,
-                control_shape=self.pv_ctrl_shapes,
-                direction="y",
-                color_type=self.main_control_color,
-            )
-
-        if self.auto_pv_space:
-            pv_driven = create_transform(name=f'{self.part}_IK_PV_{self.side}_auto_driven', transform=self.guides[2].name, parent=self.guts)
-            """for axis in ["X", "Y", "Z"]:
-                cmds.setAttr(f'{pv_driven}.rotate{axis}', 0)
-                cmds.setAttr(f'{pv_driven}.scale{axis}', 1)"""
-            pv_space = [pv_driven, *self.ik_pv_control_space]
-        else:
-            pv_driven = None
-            pv_space =self.ik_pv_control_space
-
-        module_space(space_list=pv_space, control=self.ik_pv_ctrl)
-        self.controls.append(self.ik_pv_ctrl)
-        self.ik_controls.append(self.ik_pv_ctrl)
-        constraint(drivers=[self.ik_pv_ctrl.ctrl], driven=self.ik_handle.pole_vector, parent=self.guts, constraint_type="parent")
-
-
-        self.ik_pv_ctrl_b = create_control(
-                name=f'{self.part}_IK_PV_{self.side}_b',
-                parent=self.ik_control_grp,
-                transform=self.ik_handle_b.pole_vector,
-                size=self.rig_size/10,
-                control_shape=self.pv_ctrl_shapes,
-                direction="y",
-                color_type=self.main_control_color,
-            )
-
-        if self.auto_pv_space:
-            pv_driven_b = create_transform(name=f'{self.part}_IK_PV_{self.side}_b_auto_driven', transform=self.guides[3].name, parent=self.guts)
-            """for axis in ["X", "Y", "Z"]:
-                cmds.setAttr(f'{pv_driven}.rotate{axis}', 0)
-                cmds.setAttr(f'{pv_driven}.scale{axis}', 1)"""
-            pv_space = [pv_driven_b, *self.ik_pv_control_space]
-        else:
-            pv_driven_b = None
-            pv_space =self.ik_pv_control_space
-
-        module_space(space_list=pv_space, control=self.ik_pv_ctrl_b)
-        self.controls.append(self.ik_pv_ctrl_b)
-        self.ik_controls.append(self.ik_pv_ctrl_b)
-        constraint(drivers=[self.ik_pv_ctrl_b.ctrl], driven=self.ik_handle_b.pole_vector, parent=self.guts, constraint_type="parent")
-
         if self.ik_end_control:
             self.ik_end_ctrl = create_control(
                 name=f'IK_{self.guides[3].descriptor}',
@@ -547,6 +496,57 @@ class Quadruped_Leg:
         self.ik_controls.append(self.ik_mid_ctrl)
 
         self.debug_ik_chain("04 - After IK controls")
+
+        self.ik_pv_ctrl = create_control(
+                name=f'{self.part}_IK_PV_{self.side}',
+                parent=self.ik_control_grp,
+                transform=self.ik_handle.pole_vector,
+                size=self.rig_size/10,
+                control_shape=self.pv_ctrl_shapes,
+                direction="y",
+                color_type=self.main_control_color,
+            )
+
+        if self.auto_pv_space:
+            pv_driven = create_transform(name=f'{self.part}_IK_PV_{self.side}_auto_driven', transform=self.guides[2].name, parent=self.guts)
+            """for axis in ["X", "Y", "Z"]:
+                cmds.setAttr(f'{pv_driven}.rotate{axis}', 0)
+                cmds.setAttr(f'{pv_driven}.scale{axis}', 1)"""
+            pv_space = [pv_driven, self.ik_mid_ctrl.ctrl, *self.ik_pv_control_space]
+        else:
+            pv_driven = None
+            pv_space = [self.ik_mid_ctrl.ctrl, *self.ik_pv_control_space]
+
+        module_space(space_list=pv_space, control=self.ik_pv_ctrl)
+        self.controls.append(self.ik_pv_ctrl)
+        self.ik_controls.append(self.ik_pv_ctrl)
+        constraint(drivers=[self.ik_pv_ctrl.ctrl], driven=self.ik_handle.pole_vector, parent=self.guts, constraint_type="parent")
+
+
+        self.ik_pv_ctrl_b = create_control(
+                name=f'{self.part}_IK_PV_{self.side}_b',
+                parent=self.ik_control_grp,
+                transform=self.ik_handle_b.pole_vector,
+                size=self.rig_size/10,
+                control_shape=self.pv_ctrl_shapes,
+                direction="y",
+                color_type=self.main_control_color,
+            )
+
+        if self.auto_pv_space:
+            pv_driven_b = create_transform(name=f'{self.part}_IK_PV_{self.side}_b_auto_driven', transform=self.guides[3].name, parent=self.guts)
+            """for axis in ["X", "Y", "Z"]:
+                cmds.setAttr(f'{pv_driven}.rotate{axis}', 0)
+                cmds.setAttr(f'{pv_driven}.scale{axis}', 1)"""
+            pv_space = [pv_driven_b, self.ik_end_ctrl.ctrl, *self.ik_pv_control_space]
+        else:
+            pv_driven_b = None
+            pv_space = [self.ik_end_ctrl.ctrl, *self.ik_pv_control_space]
+
+        module_space(space_list=pv_space, control=self.ik_pv_ctrl_b)
+        self.controls.append(self.ik_pv_ctrl_b)
+        self.ik_controls.append(self.ik_pv_ctrl_b)
+        constraint(drivers=[self.ik_pv_ctrl_b.ctrl], driven=self.ik_handle_b.pole_vector, parent=self.guts, constraint_type="parent")
 
 
         ##################################################################################3
