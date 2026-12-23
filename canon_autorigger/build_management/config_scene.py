@@ -1,3 +1,4 @@
+from Workshop.canon_autorigger.build_management.meta_data import add_rig_name_metadata
 from dataclasses import dataclass
 import maya.cmds as cmds
 
@@ -27,6 +28,7 @@ def configure_canon_scene(rig_name:str, correctives:bool=True)->scene_config:
         print(f"Missing: {missing}")
 
     root = create_transform(name='root')
+    add_rig_name_metadata(rig_name=rig_name, nodes_to_tag=root)
     skel_container = create_transform(name='skel', parent=root)
     set_outliner_color(
         object=skel_container,

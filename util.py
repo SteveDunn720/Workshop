@@ -2,6 +2,11 @@ from pathlib import Path
 
 from maya import cmds
 
+from typing import TypeVar
+
+T = TypeVar("T")
+
+
 
 def confirm_overwrite(filepath: Path, force: bool = False) -> bool:
     """
@@ -25,3 +30,20 @@ def confirm_overwrite(filepath: Path, force: bool = False) -> bool:
     if confirm == "Yes":
         True
     return False
+
+
+def ensure_list(
+    value: T | list[T] | tuple[T, ...] | None,
+) -> list[T]:
+    """Normalize a single value or collection into a list."""
+
+    if value is None:
+        return []
+
+    if isinstance(value, list):
+        return value
+
+    if isinstance(value, tuple):
+        return list(value)
+
+    return [value]

@@ -5,6 +5,7 @@ import maya.cmds as cmds
 
 from Workshop.io.maya import export_maya_file, import_maya_file, new_maya_scene
 from Workshop.config import category_root, ASSET_CATEGORIES
+from .meta_data import validate_rig_name, add_rig_name_metadata
 
 
 from Workshop.control.serialize import (
@@ -65,6 +66,8 @@ def detect_current_rig() -> tuple[str, str] | None:
 
 
 def export_guides(rig:str, rig_type:str):
+    if not validate_rig_name(rig):
+        return False
     model_file, guide_file, work_file = _resolve_path(rig=rig, rig_type=rig_type)
 
 
@@ -73,6 +76,8 @@ def export_guides(rig:str, rig_type:str):
     exclude = set(list_b)
     difference = [obj for obj in top_level_nodes  if obj not in exclude]
 
+    add_rig_name_metadata(rig_name=rig, nodes_to_tag=['geo', 'guides'])
+
 
     export_maya_file(filepath=Path(model_file), binary=True, nodes=['geo'] )
     export_maya_file(filepath=Path(guide_file), binary=True, nodes=['guides'] )
@@ -80,6 +85,7 @@ def export_guides(rig:str, rig_type:str):
         print(f'{difference} will not be saved')
     if cmds.objExists('work'):
         export_maya_file(filepath=Path(work_file), binary=True, nodes=['work'] )
+    return True
 
 def import_guides(rig: str, rig_type: str, work:bool = True, new_scene:bool=False):
     if new_scene:
