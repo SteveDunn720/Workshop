@@ -34,7 +34,7 @@ def build(
     # --------------------------------------------------
 
     cmds.file(new=True, force=True)
-    imported_nodes = load_guides(rig_type='prop', rig=rig_name)
+    imported_nodes = load_guides(rig_type="Props", rig=rig_name)
 
     scene = configure_canon_scene(
         rig_name=rig_name,

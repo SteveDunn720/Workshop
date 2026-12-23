@@ -25,6 +25,7 @@ SnapshotCallback = Callable[[Path, int], None]
 _WINDOW = None
 
 
+
 def maya_main_window():
     ptr = omui.MQtUtil.mainWindow()
     return wrapInstance(int(ptr), QtWidgets.QWidget) if ptr else None
@@ -365,6 +366,15 @@ class AssetTab(QtWidgets.QWidget):
 
 
                 build(rig_name = self.name, config=settings) 
+        elif self.category == "Props":
+            from Workshop.canon_autorigger.prop_build import build, PropRigConfig
+
+            settings = PropRigConfig()
+
+            build(
+                rig_name=self.name,
+                config=settings,
+            )
         else:
             print("Not Set Up")
     def publish_rig(self):

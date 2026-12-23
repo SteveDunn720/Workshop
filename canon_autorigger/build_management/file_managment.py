@@ -5,6 +5,7 @@ import maya.cmds as cmds
 
 from Workshop.io.maya import export_maya_file, import_maya_file, new_maya_scene
 from Workshop.config import RIG_BUILD_DIRECTORY, CANNON_DIRECTORY, CANNON_PROP_DIRECTORY
+from Workshop.config import category_root
 
 
 def export_guides(rig:str, rig_type:str):
@@ -56,9 +57,20 @@ def import_guides(rig: str, rig_type: str, work:bool = True, new_scene:bool=Fals
             if result == "Import":
                 import_maya_file(filepath=work_path)
 
+def _resolve_path(
+    rig: str,
+    rig_type: str,
+) -> tuple[Path, Path, Path]:
 
+    directory = category_root(rig_type) / rig
 
-def _resolve_path(rig:str, rig_type:str):
+    return (
+        directory / f"{rig}_model.mb",
+        directory / f"{rig}_guides.mb",
+        directory / f"{rig}_work.mb",
+    )
+
+"""def _resolve_path(rig:str, rig_type:str):
     if rig_type == 'prop':
         sub_direct = CANNON_PROP_DIRECTORY
     elif rig_type == 'Characters':
@@ -67,4 +79,4 @@ def _resolve_path(rig:str, rig_type:str):
     guide_file = rf'{RIG_BUILD_DIRECTORY}/{sub_direct}/{rig}/{rig}_guides.mb'
     work_file = rf'{RIG_BUILD_DIRECTORY}/{sub_direct}/{rig}/{rig}_work.mb'
 
-    return [model_file, guide_file, work_file]
+    return [model_file, guide_file, work_file]"""
