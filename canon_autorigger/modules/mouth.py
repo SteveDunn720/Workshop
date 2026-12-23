@@ -1,3 +1,4 @@
+from Workshop.maya_api.attribute_utils import create_attribute
 from dataclasses import dataclass
 
 import maya.cmds as cmds
@@ -37,7 +38,8 @@ class Mouth:
         rig_size: float = 1.0,
         joint_parent:str = 'skel',
         control_space:list = [],
-        divisions:int = 6
+        divisions:int = 6,
+        corner_lift:bool = True,
 
     ):
         self.part: str = part
@@ -51,6 +53,7 @@ class Mouth:
         self.jaw = jaw
         self.divisions = divisions
         self.muppet = muppet
+        self.corner_lift = corner_lift
 
 
         self.main_M_color = 'Middle'
@@ -1265,6 +1268,15 @@ class Mouth:
 
                 self.connect_to_path(transform=corner_pin, control=lip_corner, path_curve=path, path_percent=corner_percent, driver_control=self.r_corner if side =='R' else self.l_corner, twist_percent=1)
                 self.connect_to_path(transform=mid_pin, control=lip_mid, path_curve=path, path_percent=mid_percent, driver_control=self.r_corner if side =='R' else self.l_corner, percent_max=.5, percent_min=.05, twist_percent=0, y_follow=.5, rot_y_follow=-self.rig_size / 1800,)
+                if self.corner_lift:
+                    lip_corner.extra_sdk = create_transform(name=f'{lip_corner.name}_lift_sdk', parent=lip_corner.sdk, transform=lip_corner.ctrl)
+                    cmds.parent(lip_corner.ctrl, lip_corner.extra_sdk)
+                    lift_attr = create_attribute(primary_object=lip_mid.ctrl, attr_name='corner_lift', default=.8, max=1, min=0, proxy_objects=[lip_corner.ctrl])
+                    lift_mult = MultiplyDivideNode.create(name=f'{lip_corner.name}_lift_mult')
+                    lift_mult.input1.x.connect_from(f'{lip_mid.ctrl}.translateY')
+                    lift_mult.input2.x.connect_from(lift_attr)
+                    lift_mult.output.x.connect_to(f'{lip_corner.extra_sdk}.translateY')
+
 
 
             start = cmds.cluster(f"{path}.cv[0]",name=f"{self.part}_{side}_start_cluster",)
@@ -1668,6 +1680,11 @@ class Mouth:
                 cv_transforms=drivers,
                 parent=self.guts,
                 degree=2,
+                stretch=False,
+                twist=False,
+                align_tangent=False,
+                interpolate_rotation=False,
+                interpolate_scale=False,
             )
 
             for spline_pin, driven_transform in zip(

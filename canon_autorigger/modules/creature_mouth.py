@@ -1654,7 +1654,13 @@ class CreatureMouth:
                 cv_transforms=drivers,
                 parent=self.guts,
                 degree=2,
+                stretch=False,
+                twist=False,
+                align_tangent=False,
+                interpolate_rotation=False,
+                interpolate_scale=False,
             )
+            
 
             for spline_pin, driven_transform in zip(
                 matrix_spline.pinned_transforms,
