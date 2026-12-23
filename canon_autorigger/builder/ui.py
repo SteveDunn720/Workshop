@@ -25,6 +25,8 @@ from ..build_management.file_managment import (
     detect_current_rig,
 )
 
+from ..build_management.skin_geo import export_skins
+
 
 
 # Optional integration: pass a Workshop snapshot callable to show_ui(),
@@ -119,7 +121,7 @@ class AssetTab(QtWidgets.QWidget):
         actions = QtWidgets.QGridLayout()
         action_names = [
             ('Validate / Initialize', self.validate_initialize),
-            ('Export Skins', lambda: self.placeholder('Export Skins')),
+            ('Export Skins', self.export_skins),
             ('Load Guides File', self.load_guides),
             ('Export Defaults', lambda: self.placeholder('Export Defaults')),
             ('Generate Guides', lambda: self.placeholder('Generate Guides')),
@@ -180,6 +182,37 @@ class AssetTab(QtWidgets.QWidget):
             self.asset_combo.setEditText(selected)
         self.asset_combo.blockSignals(False)
         self.update_state()
+
+    def export_skins(self):
+
+        if not self.name:
+            QtWidgets.QMessageBox.warning(
+                self,
+                "Export Skin Weights",
+                "Please select an asset.",
+            )
+            return
+
+        try:
+            exported = export_skins(
+                character=assets.validate_name(self.name),
+                rig_type=self.category,
+            )
+
+            if not exported:
+                return
+
+            self.status.setText(
+                f"Exported {len(exported)} skin weight files "
+                f"for {self.name}"
+            )
+
+        except Exception as exc:
+            QtWidgets.QMessageBox.critical(
+                self,
+                "Skin Export Failed",
+                str(exc),
+            )
 
     def export_control_shapes(self):
         if not self.name:
