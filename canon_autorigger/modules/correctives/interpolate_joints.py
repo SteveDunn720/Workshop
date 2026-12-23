@@ -169,7 +169,7 @@ def create_interpolated_joints(
         # --------------------------------------------------
 
         pmm = cmds.createNode(
-            "pointMatrixMult",
+            "pointMatrixMultDL",
             name=f"{descriptor}_pin_PMM",
         )
 
