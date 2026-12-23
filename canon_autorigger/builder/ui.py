@@ -15,14 +15,16 @@ except ImportError:
 
 from Workshop import config
 from Workshop.canon_autorigger.builder import assets
-from.capture import capture_perspective_profile
-from..build_management.file_managment import export_guides, import_guides
+from .capture import capture_perspective_profile
+
 
 from ..build_management.file_managment import (
     export_guides,
     import_guides,
     export_control_shapes,
+    detect_current_rig,
 )
+
 
 
 # Optional integration: pass a Workshop snapshot callable to show_ui(),
@@ -178,7 +180,7 @@ class AssetTab(QtWidgets.QWidget):
             self.asset_combo.setEditText(selected)
         self.asset_combo.blockSignals(False)
         self.update_state()
-        
+
     def export_control_shapes(self):
         if not self.name:
             QtWidgets.QMessageBox.warning(
@@ -457,27 +459,133 @@ class AssetTab(QtWidgets.QWidget):
 
 
 class WorkshopBuilderUI(QtWidgets.QDialog):
-    def __init__(self, snapshot_callback: SnapshotCallback | None = None, parent=None):
+
+    def __init__(
+        self,
+        snapshot_callback: SnapshotCallback | None = None,
+        parent=None,
+    ):
         super().__init__(parent or maya_main_window())
-        self.setWindowTitle('Workshop | Rig Builder')
-        self.setObjectName('workshopRigBuilder')
+
+        self.setWindowTitle("Workshop | Rig Builder")
+        self.setObjectName("workshopRigBuilder")
         self.setMinimumWidth(485)
         self.resize(520, 590)
+
+        self.settings = QtCore.QSettings(
+            "Workshop",
+            "RigBuilder",
+        )
+
         layout = QtWidgets.QVBoxLayout(self)
+
         self.tabs = QtWidgets.QTabWidget()
         self.asset_tabs = {}
+
         for category in config.ASSET_CATEGORIES:
+
             tab = AssetTab(category, snapshot_callback, self)
+
             self.asset_tabs[category] = tab
             self.tabs.addTab(tab, category)
+
         layout.addWidget(self.tabs)
-        refresh = _button('Refresh Assets', self.refresh_assets)
-        layout.addWidget(refresh)
+
+        layout.addWidget(
+            _button("Detect Current Rig", self.detect_scene_rig)
+        )
+
+        layout.addWidget(
+            _button("Refresh Assets", self.refresh_assets)
+        )
+
+        # Restore before connecting signals, so initialization
+        # doesn't accidentally overwrite saved preferences.
+        self.restore_selection()
+
+        self.tabs.currentChanged.connect(self.save_selection)
+
+        for tab in self.asset_tabs.values():
+            tab.asset_combo.activated.connect(self.save_selection)
+            tab.asset_combo.lineEdit().editingFinished.connect(
+                self.save_selection
+            )
+
+    def select_asset(self, category: str, rig_name: str) -> bool:
+
+        tab = self.asset_tabs.get(category)
+
+        if tab is None:
+            return False
+
+        if rig_name not in assets.list_assets(category):
+            return False
+
+        tab.refresh_assets(selected=rig_name)
+        self.tabs.setCurrentWidget(tab)
+
+        return True
+
+    def save_selection(self, *_):
+
+        tab = self.tabs.currentWidget()
+
+        if tab is None or not tab.name:
+            return
+
+        self.settings.setValue("last_category", tab.category)
+        self.settings.setValue("last_rig", tab.name)
+
+        self.settings.sync()
+
+    def restore_selection(self):
+
+        # Prefer the rig currently in the scene.
+        detected = detect_current_rig()
+
+        if detected and self.select_asset(*detected):
+            self.save_selection()
+            return
+
+        # Otherwise restore the previous selection.
+        category = self.settings.value(
+            "last_category",
+            "",
+            type=str,
+        )
+
+        rig_name = self.settings.value(
+            "last_rig",
+            "",
+            type=str,
+        )
+
+        if category and rig_name:
+            self.select_asset(category, rig_name)
+
+    def detect_scene_rig(self):
+
+        detected = detect_current_rig()
+
+        if detected and self.select_asset(*detected):
+            self.save_selection()
+            return
+
+        QtWidgets.QMessageBox.information(
+            self,
+            "Detect Current Rig",
+            "Could not identify a unique Workshop rig in the scene.",
+        )
 
     def refresh_assets(self):
+
         for tab in self.asset_tabs.values():
             tab.refresh_assets()
 
+    def closeEvent(self, event):
+
+        self.save_selection()
+        super().closeEvent(event)
 
 def show_ui(snapshot_callback: SnapshotCallback | None = None):
     """Open a single Maya-owned instance. Example: show_ui(snapshot_callback=my_capture)."""

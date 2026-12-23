@@ -4,14 +4,64 @@ from pathlib import Path
 import maya.cmds as cmds
 
 from Workshop.io.maya import export_maya_file, import_maya_file, new_maya_scene
-from Workshop.config import RIG_BUILD_DIRECTORY, CANNON_DIRECTORY, CANNON_PROP_DIRECTORY
-from Workshop.config import category_root
+from Workshop.config import category_root, ASSET_CATEGORIES
 
 
 from Workshop.control.serialize import (
     apply_control_shapes_file,
     export_control_shapes_file,
 )
+
+import re
+
+def detect_current_rig() -> tuple[str, str] | None:
+    """
+    Attempt to identify the current rig from its UBM mesh.
+
+    Returns:
+        (category, rig_name), or None if unresolved.
+    """
+    shapes = cmds.ls(
+        type="mesh",
+        noIntermediate=True,
+        long=True,
+    ) or []
+
+    candidates = set()
+
+    for shape in shapes:
+        # Get the geometry transform, removing DAG paths
+        # and namespaces.
+        transform = shape.rsplit("|", 1)[0]
+        name = transform.rsplit("|", 1)[-1]
+        name = name.rsplit(":", 1)[-1]
+
+        match = re.fullmatch(
+            r"(.+?)_UBM(?:_.*)?",
+            name,
+            flags=re.IGNORECASE,
+        )
+
+        if match:
+            candidates.add(match.group(1).casefold())
+
+    # Resolve the actual asset name and category.
+    matches = set()
+
+    for category in ASSET_CATEGORIES:
+        directory = category_root(category)
+
+        if not directory.is_dir():
+            continue
+
+        for asset in directory.iterdir():
+            if asset.is_dir() and asset.name.casefold() in candidates:
+                matches.add((category, asset.name))
+
+    if len(matches) == 1:
+        return next(iter(matches))
+
+    return None
 
 
 def export_guides(rig:str, rig_type:str):
