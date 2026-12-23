@@ -12,6 +12,11 @@ from .prop_auto_resolve import (
 )
 from .build_management.config_scene import configure_canon_scene
 
+from Workshop.canon_autorigger import modules
+from Workshop.guide.core import read_guide
+from Workshop.guide.resolver import ModuleInstance
+from .build_management.file_managment import import_control_shapes
+
 
 @dataclass
 class PropRigConfig:
@@ -51,11 +56,45 @@ def build(
 
     if config.build_modules:
 
+        # --------------------------------------------------
+        # ROOT MODULE
+        # --------------------------------------------------
+
+        root = modules.Root(
+            rig_size=scene.scene_size,
+            joint_parent=scene.joints,
+            parent=scene.rig,
+            guides=[read_guide("root_M_guide")],
+            root_control_shape='Prop_base',
+        )
+
+        root_info = root.build()
+
+        root_instance = ModuleInstance(
+            module="root",
+            part="root",
+            guides=["root_M_guide"],
+        )
+
+        # --------------------------------------------------
+        # AUTO MODULE BUILD
+        # --------------------------------------------------
+
         results = auto_build_prop(
             root="root_M_guide",
             parent=scene.rig,
             rig_size=scene.scene_size,
+            build_root=False,
+            external_instances=[root_instance],
         )
+
+        # Include the explicitly built root in the results.
+        results.instances.insert(0, root_instance)
+
+        results.modules = {
+            "root:root:M": root_info,
+            **results.modules,
+        }
 
 
     rig_nodes = cmds.listRelatives(scene.top, allDescendents=True, fullPath=False, shapes=False, type="transform")
@@ -69,6 +108,11 @@ def build(
 
     # skin geo start
     skin_meshes()
+
+    import_control_shapes(
+        rig=rig_name,
+        rig_type="Props",
+    )
 
 
 

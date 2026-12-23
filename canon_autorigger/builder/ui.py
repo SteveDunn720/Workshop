@@ -18,6 +18,12 @@ from Workshop.canon_autorigger.builder import assets
 from.capture import capture_perspective_profile
 from..build_management.file_managment import export_guides, import_guides
 
+from ..build_management.file_managment import (
+    export_guides,
+    import_guides,
+    export_control_shapes,
+)
+
 
 # Optional integration: pass a Workshop snapshot callable to show_ui(),
 # signature snapshot_callback(destination: pathlib.Path, size: int) -> None.
@@ -115,7 +121,7 @@ class AssetTab(QtWidgets.QWidget):
             ('Load Guides File', self.load_guides),
             ('Export Defaults', lambda: self.placeholder('Export Defaults')),
             ('Generate Guides', lambda: self.placeholder('Generate Guides')),
-            ('Export Control Shapes', lambda: self.placeholder('Export Control Shapes')),
+            ('Export Control Shapes', self.export_control_shapes),
             ('Open Guide Editor', lambda: self.placeholder('Open Guide Editor')),
             ('Export PSD / Shapes', lambda: self.placeholder('Export PSD / Shapes')),
             ('Export Guides', self.export_guides),
@@ -172,6 +178,34 @@ class AssetTab(QtWidgets.QWidget):
             self.asset_combo.setEditText(selected)
         self.asset_combo.blockSignals(False)
         self.update_state()
+        
+    def export_control_shapes(self):
+        if not self.name:
+            QtWidgets.QMessageBox.warning(
+                self,
+                "Export Control Shapes",
+                "Please select an asset.",
+            )
+            return
+
+        try:
+            path = export_control_shapes(
+                rig=assets.validate_name(self.name),
+                rig_type=self.category,
+            )
+
+            self.status.setText(
+                f"Exported control shapes for {self.name}"
+            )
+
+            print(f"[Workshop Builder] Exported control shapes: {path}")
+
+        except Exception as exc:
+            QtWidgets.QMessageBox.critical(
+                self,
+                "Export Control Shapes Failed",
+                str(exc),
+            )
 
     def export_guides(self):
         if not self.name:

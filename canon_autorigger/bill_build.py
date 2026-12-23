@@ -10,6 +10,7 @@ from Workshop.canon_autorigger.build_management.skin_geo import apply_skins, ski
 from Workshop.canon_autorigger import modules
 from Workshop.tag.core import get_tags
 from Workshop.canon_autorigger.modules.foot.roll_guides import generate_foot_guides
+from .build_management.file_managment import import_control_shapes
 
 
 @dataclass
@@ -470,14 +471,9 @@ def build(rig_name:str, config:rig_config):
     skin_meshes()
     apply_skins(character=rig_name, primary_mesh=guides.primary_geo)
 
-    from pathlib import Path
-    from Workshop.control.serialize import apply_control_shapes_file, export_control_shapes_file
-
-
-    path = r"C:\Users\sldun\Documents\maya\projects\rig_build\canon_rigs\Bill\control_data\control_shapes.json"
-
-    apply_control_shapes_file(
-        filepath=Path(path)
+    import_control_shapes(
+        rig=rig_name,
+        rig_type="Characters",
     )
 
 

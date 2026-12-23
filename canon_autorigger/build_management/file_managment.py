@@ -8,6 +8,12 @@ from Workshop.config import RIG_BUILD_DIRECTORY, CANNON_DIRECTORY, CANNON_PROP_D
 from Workshop.config import category_root
 
 
+from Workshop.control.serialize import (
+    apply_control_shapes_file,
+    export_control_shapes_file,
+)
+
+
 def export_guides(rig:str, rig_type:str):
     model_file, guide_file, work_file = _resolve_path(rig=rig, rig_type=rig_type)
 
@@ -80,3 +86,49 @@ def _resolve_path(
     work_file = rf'{RIG_BUILD_DIRECTORY}/{sub_direct}/{rig}/{rig}_work.mb'
 
     return [model_file, guide_file, work_file]"""
+
+
+
+def resolve_control_shapes_path(
+    rig: str,
+    rig_type: str,
+) -> Path:
+    """Resolve the control shape JSON path for a rig."""
+    return (
+        category_root(rig_type)
+        / rig
+        / "control_data"
+        / "control_shapes.json"
+    )
+
+
+def export_control_shapes(
+    rig: str,
+    rig_type: str,
+) -> Path:
+    """Export control shapes for the current rig."""
+    path = resolve_control_shapes_path(rig, rig_type)
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    export_control_shapes_file(
+        filepath=path,
+        force=False,
+    )
+
+    return path
+
+
+def import_control_shapes(
+    rig: str,
+    rig_type: str,
+) -> bool:
+    """Apply saved control shapes if available."""
+    path = resolve_control_shapes_path(rig, rig_type)
+
+    if not path.is_file():
+        return False
+
+    apply_control_shapes_file(filepath=path)
+
+    return True

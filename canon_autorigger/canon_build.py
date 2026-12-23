@@ -11,6 +11,7 @@ from Workshop.canon_autorigger.modules.foot.roll_guides import generate_foot_gui
 from Workshop.canon_autorigger.prop_auto_resolve import auto_build_prop
 from Workshop.guide.resolver import resolve_module_instances
 from Workshop.io.maya import new_maya_scene
+from .build_management.file_managment import import_control_shapes
 
 @dataclass
 class rig_config:
@@ -248,6 +249,11 @@ def build(rig_name:str, config:rig_config):
     #cmds.delete('guides')
     cmds.delete('foot_guides_temp')
     cmds.hide('guides')
+
+    import_control_shapes(
+        rig=rig_name,
+        rig_type="Characters",
+    )
 
 
     # skin geo start
