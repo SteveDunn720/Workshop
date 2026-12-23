@@ -1686,6 +1686,12 @@ class Mouth:
                 interpolate_rotation=False,
                 interpolate_scale=False,
             )
+            constraint(
+                driven=matrix_spline.name,
+                drivers=[self.mouth.ctrl],
+                constraint_type="parent",
+                maintain_offset=True,
+            )
 
             for spline_pin, driven_transform in zip(
                 matrix_spline.pinned_transforms,
