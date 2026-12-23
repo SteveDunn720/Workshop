@@ -3,7 +3,7 @@ import maya.cmds as cmds
 
 from Workshop.tag.core import get_tags
 
-from .build_management.skin_geo import skin_meshes
+from .build_management.skin_geo import skin_meshes, apply_skins
 from .build_management.load_guides import load_guides
 
 from .prop_auto_resolve import (
@@ -107,18 +107,33 @@ def build(
 
 
     # skin geo start
+
+    children = cmds.listRelatives(
+        scene.geo,
+        children=True,
+        type="transform",
+    ) or []
+
+    first_child = children[0] if children else None
+
+    object_attr = "root_M_guide.driver"
+    value = None
+
+    if cmds.objExists(object_attr):
+        if cmds.getAttr(object_attr, type=True) == "string":
+            candidate = cmds.getAttr(object_attr)
+
+            if candidate and cmds.objExists(candidate):
+                value = candidate
+
+    primary_object = value if value else first_child
+
     skin_meshes()
 
     import_control_shapes(
         rig=rig_name,
         rig_type="Props",
     )
-
-
-
-
-
-
-
+    apply_skins(character=rig_name, primary_mesh=primary_object, rig_type="Props",)
 
     return results

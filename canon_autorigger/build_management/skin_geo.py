@@ -6,6 +6,7 @@ from .load_guides import RIG_BUILD_DIRECTORY, CANNON_DIRECTORY
 from pathlib import Path
 
 import Workshop.skin.split.operations
+from Workshop.config import category_root
 
 
 
@@ -94,51 +95,78 @@ def geo_tags(geo_root:str='geo'):
         sets_tag(geo, ['unreal_set'])
 
 
-def apply_skins(character:str, geo_root:str='geo', primary_mesh='Cannon_UBM',):
-    #init_layers_from_transforms([primary_mesh])
-    #print('past')
-    #apply body / primary mesh first
-    apply_ng_skin_weights(
-        weights_file= (
-            Path(RIG_BUILD_DIRECTORY)
-            / CANNON_DIRECTORY
-            / character
-            / "skin_data"
-            / f"{primary_mesh}.json"
-        ), 
-        geometry=primary_mesh
+def apply_skins(
+    character: str,
+    geo_root: str = "geo",
+    primary_mesh: str = "Cannon_UBM",
+    rig_type: str = "Characters",
+):
+    skin_directory = (
+        category_root(rig_type)
+        / character
+        / "skin_data"
     )
 
-    Workshop.skin.split.operations.auto_split_weights([primary_mesh])
+    # --------------------------------------------------
+    # PRIMARY MESH
+    # --------------------------------------------------
 
+    primary_file = skin_directory / f"{primary_mesh}.json"
+    primary_loaded = False
 
-    children = cmds.listRelatives(geo_root, children=True, type="transform", allDescendents=True) or []
+    if primary_file.is_file():
+        apply_ng_skin_weights(
+            weights_file=primary_file,
+            geometry=primary_mesh,
+        )
+
+        Workshop.skin.split.operations.auto_split_weights(
+            [primary_mesh]
+        )
+
+        primary_loaded = True
+
+    else:
+        cmds.warning(f"No primary skin weights found: {primary_file}")
+
+    # --------------------------------------------------
+    # SECONDARY MESHES
+    # --------------------------------------------------
+
+    children = cmds.listRelatives(
+        geo_root,
+        allDescendents=True,
+        type="transform",
+    ) or []
+
     for geo in children:
+
+        if geo == primary_mesh or not is_skinnable(obj=geo):
+            continue
+
+        weights_file = skin_directory / f"{geo}.json"
+
         try:
-            try:
-                skin = is_skinnable(obj=geo)
-                if geo == primary_mesh or not skin:
-                    pass
-                else:
-                    apply_ng_skin_weights(
-                        weights_file= (
-                            Path(RIG_BUILD_DIRECTORY)
-                            / CANNON_DIRECTORY
-                            / character
-                            / "skin_data"
-                            / f"{geo}.json"
-                        ), 
+            if weights_file.is_file():
 
-                        
-                        geometry=geo
-                    )
-                    Workshop.skin.split.operations.auto_split_weights([geo])
-            except Exception:
-                transfer_skin_weights(
-                    source=primary_mesh, target=geo, 
+                apply_ng_skin_weights(
+                    weights_file=weights_file,
+                    geometry=geo,
                 )
-        except Exception:
-            print(f'{Exception} skinning failed')
 
+                Workshop.skin.split.operations.auto_split_weights(
+                    [geo]
+                )
 
+            elif primary_loaded:
 
+                transfer_skin_weights(
+                    source=primary_mesh,
+                    target=geo,
+                )
+
+            else:
+                cmds.warning(f"No saved skin weights for {geo}")
+
+        except Exception as exc:
+            cmds.warning(f"Skinning failed for {geo}: {exc}")
