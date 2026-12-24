@@ -870,10 +870,10 @@ class Mouth:
     def build(self):
 
         #modeule prep work
-        prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=False, gut=True)
+        prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=False, gut=True, split_scale_guts=True)
         self.main_grp = prep.main_grp
         self.control_grp = prep.control_grp
-        self.guts = prep.guts
+        self.guts = prep.non_scale_guts
 
         self.main_controls = {}
         self.upper_controls = []

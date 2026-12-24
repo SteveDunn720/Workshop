@@ -86,10 +86,11 @@ class Eye:
     def build(self):
     
         #modeule prep work
-        prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=False, gut=True)
+        prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=False, gut=True, split_scale_guts=True)
         self.main_grp = prep.main_grp
         self.control_grp = prep.control_grp
-        self.guts = prep.guts
+        self.guts = prep.non_scale_guts
+        self.scale_guts = prep.guts
 
         eye_radius=get_nurbs_curve_radius(curve=self.guides["eye_diam"].name)
         offset_pos = (
@@ -145,7 +146,7 @@ class Eye:
         self.socket = Socket(
             side=self.side,
             part=self.part,
-            guts=self.guts,
+            guts=self.scale_guts,
             guides=self.guides,
             rig_size=self.rig_size,
             main_ctrl=self.main_ctrl,

@@ -22,33 +22,49 @@ class DriverOffset:
 class module:
     main_grp:str
     control_grp:str
-    guts:str
-    fk_grp:str
-    ik_grp:str
-    bendy_grp:str
+    guts:str | None
+    fk_grp:str | None
+    ik_grp:str | None
+    bendy_grp:str | None
+    top_guts:str | None
+    non_scale_guts:str | None
     
 
-def module_prep(part: str, side: str, parent: str, fkik:bool=False, gut:bool=True, bendy:bool=True)->module:
+def module_prep(part: str, side: str, parent: str, fkik:bool=False, gut:bool=True, bendy:bool=True, split_scale_guts:bool=False, scale_ref:str| None = 'root_M_ctrl')->module:
     cmds.refresh()
     main_grp = create_transform(name=f"{part}_{side}", parent=parent)
     control_grp = create_transform(name=f"{part}_CTRLS_{side}", parent=main_grp)
     if gut:
-        guts = create_transform(name=f"{part}_GUTS_{side}", parent=main_grp)
-        obj_vis_tag(guts, 'ALWAYS')
+        if split_scale_guts:
+            top_guts = create_transform(name=f"{part}_GUTS_{side}", parent=main_grp)
+            guts = create_transform(name=f"{part}_GUTS_SCALE_{side}", parent=top_guts)
+            non_scale_guts = create_transform(name=f"{part}_GUTS_NONSCALE_{side}", parent=top_guts)
+            obj_vis_tag(top_guts, 'ALWAYS')
+            if scale_ref:
+                constraint(drivers=[scale_ref], driven=guts, constraint_type='parent_scale', maintain_offset=True)
+                constraint(drivers=[scale_ref], driven=control_grp, constraint_type='parent_scale', maintain_offset=True)
+        else:
+            guts = create_transform(name=f"{part}_GUTS_{side}", parent=main_grp)
+            obj_vis_tag(guts, 'ALWAYS')
+            non_scale_guts = None
+            top_guts = None
+            if scale_ref:
+                constraint(drivers=[scale_ref], driven=main_grp, constraint_type='parent_scale', maintain_offset=True)
     else:
-        guts = ''
+        guts = None
     if fkik:
         ik_control_grp = create_transform(name=f"{part}_IK_controls_{side}", parent=control_grp)
         fk_control_grp = create_transform(name=f"{part}_Fk_controls_{side}", parent=control_grp)
     else:
-        ik_control_grp = ''
-        fk_control_grp = ''
+        ik_control_grp = None
+        fk_control_grp = None
     if bendy:
         bendy_control_grp = create_transform(name=f"{part}_bendy_controls_{side}", parent=control_grp)
     else:
-        bendy_control_grp = ''
+        bendy_control_grp = None
 
-    prep = module(main_grp=main_grp, control_grp=control_grp, guts=guts, fk_grp=fk_control_grp, ik_grp=ik_control_grp, bendy_grp=bendy_control_grp)
+
+    prep = module(main_grp=main_grp, control_grp=control_grp, guts=guts, fk_grp=fk_control_grp, ik_grp=ik_control_grp, bendy_grp=bendy_control_grp, top_guts=top_guts, non_scale_guts=non_scale_guts)
     
     return prep
 

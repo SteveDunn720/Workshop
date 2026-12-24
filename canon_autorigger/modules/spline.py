@@ -63,10 +63,11 @@ class Spline:
     def build(self):
 
         #modeule prep work
-        prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=False, gut=True)
+        prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=False, gut=True, split_scale_guts=True)
         self.main_grp = prep.main_grp
         self.control_grp = prep.control_grp
         self.guts = prep.guts
+        self.no_scale_guts = prep.non_scale_guts
 
         sub_guides = []
         switch_joints = []
@@ -109,7 +110,7 @@ class Spline:
             switch_par=switch_jnt
             bind_par=bind_jnt
 
-        spline = create_IK_spline(name=f'{self.part}_{self.side}_spline', start_joint=switch_joints[0], end_joint=switch_joints[-1], cv_count=self.driver_divisons, curve_parent=self.guts, curve=self.guide.name, duplicate_curve=True, simplify_curve=True)
+        spline = create_IK_spline(name=f'{self.part}_{self.side}_spline', start_joint=switch_joints[0], end_joint=switch_joints[-1], cv_count=self.driver_divisons, curve_parent=self.no_scale_guts, curve=self.guide.name, duplicate_curve=True, simplify_curve=True)
         cmds.parent(spline.handle, self.guts)
         controls = build_spline_controls(name=f'{self.part}_{self.side}', ik=spline, parent=self.control_grp, guts=self.guts, control_space=self.control_space, control_size=self.rig_size * self.control_size)
         control_list = controls.controls

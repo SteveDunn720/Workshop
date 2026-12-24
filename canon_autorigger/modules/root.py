@@ -9,6 +9,7 @@ from Workshop.joint import create_joint
 from Workshop.canon_autorigger.module_schema import ModuleGuide, ModuleRelationship, ModuleSetting
 from Workshop.canon_autorigger.build_management.dev import create_dev_control
 from .module_shared import module_prep
+import maya.cmds as cmds
 
 
 @dataclass
@@ -195,7 +196,7 @@ class Root:
     def build(self)->module_info:
 
         #modeule prop work
-        prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=False, gut=True)
+        prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=False, gut=True, scale_ref=None)
         self.main_grp = prep.main_grp
         self.control_grp = prep.control_grp
         self.guts = prep.guts
@@ -261,8 +262,6 @@ class Root:
         #root joint
 
         self.root_joint = create_joint(name=f'def_{self.part}_{self.side}', transform=self.root_ctrl.ctrl, connect=True, parent=self.joint_parent)
-
-        constraint(drivers=[self.root_ctrl.ctrl], driven=self.root_joint, constraint_type='parent', parent=self.guts)
 
         #default attr
         for rig_vis_type in ['skel', 'geo', 'rig', 'controls']:

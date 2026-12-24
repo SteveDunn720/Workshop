@@ -147,6 +147,7 @@ class Ik_correctives:
             side=self.side,
             fkik=False,
             gut=True,
+            scale_ref=None
         )
 
         self.main_grp = prep.main_grp

@@ -14,7 +14,7 @@ from Workshop.maya_api.attribute_utils import add_proxy, connect_attributes, set
 from ..ik import auto_pv_space, create_IK_single_chain
 from ..module_shared import fkik_switch, module_prep, module_space
 
-from.utils import build_compressible_ik_length
+from .utils import build_compressible_ik_length, resolve_stretch_world_matrix
 from .roll import Roll
 
 @dataclass
@@ -253,13 +253,14 @@ class Foot:
             raise RuntimeError(f"Missing stretch distance: {distance_node}")
         if not cmds.objExists(length_sum):
             raise RuntimeError(f"Missing limb length output: {length_sum}")
-        hip_matrix = cmds.connectionInfo(
-            f"{distance_node}.inMatrix1", sourceFromDestination=True,
+        hip_matrix = resolve_stretch_world_matrix(
+            distance_node=distance_node,
+            input_attr="inMatrix1",
         )
-        if not hip_matrix:
-            raise RuntimeError("Missing hip matrix driving stretch distance")
-        ankle_source = cmds.connectionInfo(
-            f"{distance_node}.inMatrix2", sourceFromDestination=True,
+
+        ankle_source = resolve_stretch_world_matrix(
+            distance_node=distance_node,
+            input_attr="inMatrix2",
         )
         # The limb stretch module measures its own end_pos transform.
         # That is a valid endpoint even if end_ik_hook has a different
@@ -270,15 +271,25 @@ class Foot:
                 "Stretch distance needs a transform worldMatrix endpoint. "
                 f"Found {ankle_source!r}"
             )
-
         hip_dm = cmds.createNode(
-            "decomposeMatrix", name=f"{prefix}_reach_hip_dm",
+            "decomposeMatrix",
+            name=f"{prefix}_reach_hip_dm",
         )
+
         ankle_dm = cmds.createNode(
-            "decomposeMatrix", name=f"{prefix}_reach_ankle_dm",
+            "decomposeMatrix",
+            name=f"{prefix}_reach_ankle_dm",
         )
-        cmds.connectAttr(hip_matrix, f"{hip_dm}.inputMatrix")
-        cmds.connectAttr(f"{up}.worldMatrix[0]", f"{ankle_dm}.inputMatrix")
+
+        cmds.connectAttr(
+            hip_matrix,
+            f"{hip_dm}.inputMatrix",
+        )
+
+        cmds.connectAttr(
+            ankle_source,
+            f"{ankle_dm}.inputMatrix",
+        )
 
         direction = cmds.createNode(
             "plusMinusAverage", name=f"{prefix}_reach_direction",
@@ -554,9 +565,9 @@ class Foot:
         if not limb_short.startswith("IK_") or not limb_short.endswith("_jnt"):
             raise RuntimeError(f"Unexpected IK root name: {limb_root}")
         stretch_name = limb_short[len("IK_"):-len("_jnt")]
-        endpoint_matrix = cmds.connectionInfo(
-            f"{stretch_name}_stretch_distance.inMatrix2",
-            sourceFromDestination=True,
+        endpoint_matrix = resolve_stretch_world_matrix(
+            distance_node=f"{stretch_name}_stretch_distance",
+            input_attr="inMatrix2",
         )
         if not endpoint_matrix or not endpoint_matrix.endswith(".worldMatrix[0]"):
             raise RuntimeError(

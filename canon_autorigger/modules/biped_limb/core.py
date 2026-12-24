@@ -614,7 +614,8 @@ class Biped_Limb:
             end_joint=self.ik_joints[2],
             stretch_attr= "stretch",
             drive_length_joint=self.ik_length,
-            len_joint=ik_len[2] if self.ik_length else '')
+            len_joint=ik_len[2] if self.ik_length else '',
+            scale_reference=self.guts,)
 
         jnt_par = self.joint_parent
 

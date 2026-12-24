@@ -19,6 +19,7 @@ def build_stretchy_ik(
     len_joint: str = "",
     down_axis: str = "Y",
     soft_range: float = 0.05,
+    scale_reference: str | None = None,
 ):
     """
     Stretchy IK with an animator-controlled maximum-length limit.
@@ -121,23 +122,63 @@ def build_stretchy_ik(
         return f"{node}.outColorR"
 
     # -------------------------------------------------
-    # Distance and raw stretch ratio
+    # Scale-independent distance measurement
     # -------------------------------------------------
 
     distance = DistanceBetweenNode.create(
         name=f"{name}_stretch_distance"
     )
 
-    distance.input_matrix1.connect_from(
-        f"{root_reference}.worldMatrix[0]"
-    )
-    distance.input_matrix2.connect_from(
-        f"{ik_control}.worldMatrix[0]"
-    )
+    if scale_reference:
+
+        def relative_matrix(suffix: str, transform: str) -> str:
+            node = cmds.createNode(
+                "multMatrix",
+                name=f"{name}_{suffix}",
+            )
+
+            cmds.connectAttr(
+                f"{transform}.worldMatrix[0]",
+                f"{node}.matrixIn[0]",
+            )
+
+            cmds.connectAttr(
+                f"{scale_reference}.worldInverseMatrix[0]",
+                f"{node}.matrixIn[1]",
+            )
+
+            return f"{node}.matrixSum"
+
+        root_matrix = relative_matrix(
+            "stretch_root_matrix",
+            root_reference,
+        )
+
+        end_matrix = relative_matrix(
+            "stretch_end_matrix",
+            ik_control,
+        )
+
+        distance.input_matrix1.connect_from(root_matrix)
+        distance.input_matrix2.connect_from(end_matrix)
+
+    else:
+        distance.input_matrix1.connect_from(
+            f"{root_reference}.worldMatrix[0]"
+        )
+
+        distance.input_matrix2.connect_from(
+            f"{ik_control}.worldMatrix[0]"
+        )
+
+    # -------------------------------------------------
+    # Raw stretch ratio
+    # -------------------------------------------------
 
     ratio = MultiplyDivideNode.create(
         name=f"{name}_stretch_ratio"
     )
+
     ratio.operation.set(2)
     ratio.input1.x.connect_from(distance.distance)
     ratio.input2.x.set(original_length)

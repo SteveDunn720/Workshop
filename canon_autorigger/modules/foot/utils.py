@@ -66,3 +66,34 @@ def build_compressible_ik_length(
         compress_condition.color_if_false.r.set(original_length)
 
         compress_condition.out_color.r.connect_to(translate_attr)
+
+
+def resolve_stretch_world_matrix(
+    distance_node: str,
+    input_attr: str,
+) -> str:
+    """
+    Resolve the original world matrix driving a stretch distance.
+
+    Supports direct connections and matrix-based scale compensation.
+    """
+    source = cmds.connectionInfo(
+        f"{distance_node}.{input_attr}",
+        sourceFromDestination=True,
+    )
+
+    if source:
+        node = source.split(".", 1)[0]
+
+        if cmds.nodeType(node) == "multMatrix":
+            source = cmds.connectionInfo(
+                f"{node}.matrixIn[0]",
+                sourceFromDestination=True,
+            )
+
+    if not source or not source.endswith(".worldMatrix[0]"):
+        raise RuntimeError(
+            f"Cannot resolve stretch matrix: {source!r}"
+        )
+
+    return source
