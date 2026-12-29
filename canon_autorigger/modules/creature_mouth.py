@@ -1124,7 +1124,6 @@ class CreatureMouth:
         return drivers
 
     def build(self):
-
         #modeule prep work
         prep = module_prep(part=self.part, parent=self.parent, side=self.side, fkik=False, gut=True, split_scale_guts=True)
         self.main_grp = prep.main_grp
@@ -1425,8 +1424,10 @@ class CreatureMouth:
             ),
             push_amount=arc_length / 20,
         )
-
-        root_jnt = create_joint(name=f'def_{self.part}_root', transform=center_guide.name, parent=self.joint_parent, connect=False)
+        if self.guides['root']:
+            root_jnt = create_joint(name=f'def_{self.part}_root', transform=self.guides['root'].name, parent=self.joint_parent, connect=False)
+        else:
+            root_jnt = create_joint(name=f'def_{self.part}_root', transform=center_guide.name, parent=self.joint_parent, connect=False)
         cmds.xform(root_jnt, translation=(0,0, -self.rig_size / 10,), relative=True, objectSpace=True)
 
         corner_joints = {}
@@ -1655,10 +1656,10 @@ class CreatureMouth:
                 parent=self.guts,
                 degree=2,
                 stretch=False,
-                twist=False,
-                align_tangent=False,
-                interpolate_rotation=False,
-                interpolate_scale=False,
+                #twist=False,
+                #align_tangent=False,
+                #interpolate_rotation=False,
+                #interpolate_scale=False,
             )
             constraint(
                 driven=matrix_spline.name,

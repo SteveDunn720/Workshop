@@ -197,6 +197,7 @@ def read_guides(rig_name:str='Canon')->cannon_guide_config:
         chest_correctives[side] = [pec_cor[side], trap_cor[side], necktrap_cor[side]]
         chest_correctives[f'{side}_bicep'] = read_guide(f'bicep_{side}_guide')"""
     #face_guides
+    mouth['root'] = read_guide('mouth_root_M_guides')
 
     face = [read_guide('upper_head_M_guide'), read_guide('lower_head_M_guide'), read_guide('mid_head_M_guide'), read_guide('top_head_M_guide'), read_guide('jaw_M_guide')]
     jaw = [read_guide('jaw_M_guide'), read_guide('jaw_ee_M_guide'), read_guide('larynx_M_guide')]
