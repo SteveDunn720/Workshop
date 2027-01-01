@@ -53,9 +53,10 @@ class Knee_Cor:
         hamstring_amount_scale: float = 0.3333333333333333,
         hamstring_pull_axis: str = "Y",
         kneecap_name: str = "kneecap",
+        kneeback_name: str = "kneeback",
         kneecap_driver_axis: str = "X",
         kneecap_rotation_range: tuple[float, float] = (0, -80),
-        kneecap_amount_scale: float = 0.14285714285714285,
+        kneecap_amount_scale: float = 1/8,
         kneecap_mult_range: tuple[float, float] = (0.5, 0.8),
         kneecap_pop_axis: str = "Y",
         calf_name: str = "calf",
@@ -78,6 +79,7 @@ class Knee_Cor:
         self.hamstring_amount_scale = hamstring_amount_scale
         self.hamstring_pull_axis = hamstring_pull_axis
         self.kneecap_name = kneecap_name
+        self.kneeback_name = kneeback_name
         self.kneecap_driver_axis = kneecap_driver_axis
         self.kneecap_rotation_range = kneecap_rotation_range
         self.kneecap_amount_scale = kneecap_amount_scale
@@ -137,3 +139,18 @@ class Knee_Cor:
             pull_axis=self.calf_pull_axis,
         )
         calf.build()
+
+        kneeback = Blend(
+            part=self.kneeback_name,
+            side=self.side,
+            parent=self.main_grp,
+            joint_parent=self.joint_parent,
+            guides=[self.guides[-1]],
+            driver=self.driver,
+            driver_rot_range=self.kneecap_rotation_range,
+            mult_range=self.kneecap_mult_range,
+            driver_axis=self.kneecap_driver_axis,
+            pop_amount=self.rig_size * self.kneecap_amount_scale,
+            pop_axis=self.kneecap_pop_axis,
+        )
+        kneeback.build()
