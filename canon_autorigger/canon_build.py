@@ -67,7 +67,7 @@ def build(rig_name:str, config:rig_config):
 
         leg_auto_drive= (
             "X",
-            (-120, -150),
+            (-90, -150),
             "Z",
             canon.scene_size/15,
         )
@@ -85,7 +85,7 @@ def build(rig_name:str, config:rig_config):
 
         arm_auto_drive= (
             "X",
-            (120, 150),
+            (90, 150),
             "Z",
             -canon.scene_size/15,
         )
@@ -259,6 +259,7 @@ def build(rig_name:str, config:rig_config):
     # skin geo start
     skin_meshes()
     apply_skins(character=rig_name, primary_mesh=guides.primary_geo)
+    cmds.select(clear=True)
 
 
 

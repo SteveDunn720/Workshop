@@ -477,6 +477,8 @@ def build(rig_name:str, config:rig_config):
         rig_type="Characters",
     )
 
+    cmds.select(clear=True)
+
 
 
 

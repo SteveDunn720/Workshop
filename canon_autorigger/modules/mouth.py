@@ -1532,10 +1532,10 @@ class Mouth:
                 parent=self.guts,
                 degree=2,
                 stretch=False,
-                twist=False,
-                align_tangent=False,
-                interpolate_rotation=False,
-                interpolate_scale=False,
+                #twist=False,
+                #align_tangent=False,
+                #interpolate_rotation=False,
+                #interpolate_scale=False,
             )
             constraint(
                 driven=matrix_spline.name,
